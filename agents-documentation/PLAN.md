@@ -18,7 +18,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
 - [x] **M4: Automated test suite** (2026-12-04): `tests/run-tests.sh`, `tests/kscheck.py`, `tests/self-test.sh` (44 cases) by Linny, and the `tests/run-tests.ps1` wrapper by Pshelly. Contesta's round-2 verdict: green and sound. Refinements are listed in STATUS.md step 2. A live install test is part of M7.
 - [x] **M5: Force a password change at first login** (2026-12-04): `chage -d 0` in every kickstart's `%post` (D3), enforced by the test suite. Not yet verified by a real login (M7).
 - [x] **M6: Hyper-V kickstart for the OZO Linux Lab** (2026-12-04): `ozo-linux-lab-almalinux-10-vm.cfg` by Linny (D5).
-- [ ] **M7: First real install of the lab kickstart** on `OZO Linux Lab AlmaLinux`, after the merge to `main` (STATUS.md step 1).
+- [~] **M7: First real install of the lab kickstart** on `OZO Linux Lab AlmaLinux`: merged to `main` and reinstalled by the human 2026-12-05 from the live URL (VM running, SSH answering on 172.16.1.3). The post-install checks are pending Linny's SSH access (STATUS.md step 1).
 - [x] **M9: Parity with ozo-preseed-library** (2026-12-05): copyright line (D12), lab automatic updates (D13), lab disk guard (D14), test suite hardened (154 cases; Contesta: green and sound, fit to report at merge), README aligned (D15).
 - [ ] **M10: Test-suite follow-ups** from Contesta's final audit (STATUS.md step 2).
 - [ ] **M8: Update the AlmaLinux 9 guest to AlmaLinux 10**, together with its blog post (D10), including PaulBlart's review of guest SSH (D9).

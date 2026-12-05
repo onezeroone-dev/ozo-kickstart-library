@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-05 (later)
+
+- Agents: consultant
+- The human merged to `main` and reinstalled `OZO Linux Lab AlmaLinux` from the live kickstart. The consultant confirmed that the VM runs, the ISO was ejected and SSH answers on 172.16.1.3. Ping from the host gets no reply. Root has no SSH key yet, so the post-install checks wait for Linny's access.
+- A fresh `development` branch was created from `main` and published.
+
 ## 2026-12-05
 
 - Agents: consultant, Linny, Pshelly, Commela, Lawra, Contesta

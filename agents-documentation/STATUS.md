@@ -15,22 +15,21 @@ On 2026-12-05 the library was brought to parity with the new sibling ozo-preseed
 - The README has the copyright line `Copyright (C) 2025-2026 Andy Lievertz` (D12, which supersedes part of D8).
 - The test suite was rewritten: 154 self-test cases, lab pins, and SSH, update and guard checks.
 
-Contesta's final verdict is **green and sound, fit to report at merge**: exit 0, 138.8 s. Lawra passed the licence and disclosure wording. The guest kickstarts' update settings were deliberately left as they are (the human, 2026-12-05). Nothing has been installed for real yet. Merging `development` to `main` publishes within minutes.
+Contesta's final verdict is **green and sound, fit to report at merge**: exit 0, 138.8 s. Lawra passed the licence and disclosure wording. The guest kickstarts' update settings were deliberately left as they are (the human, 2026-12-05). On 2026-12-05 the human merged to `main` and reinstalled `OZO Linux Lab AlmaLinux` from the live URL; it's running, and SSH answers on 172.16.1.3. The detailed post-install checks are still to do. Merging `development` to `main` publishes within minutes.
 
 Test command (PowerShell, repo root): `pwsh tests/run-tests.ps1` (needs WSL `AlmaLinux-10`). Details in KNOWLEDGE.md.
 
 ## Blocker
 
-None. The first real install needs the human to merge to `main`.
+Linny has no SSH access yet. Root on the VM has no authorized key (the human, 2026-12-05). Ask the human to add one at the VMConnect console, then do step 1.
 
 ## Next steps
 
-1. **First real install of the lab VM**, after the merge. The VM `OZO Linux Lab AlmaLinux` exists (see `~/Git/Orchestrator/claude/labs/ozo-linux-lab.md`).
-   - Boot the ISO (`AlmaLinux-10.3-x86_64-boot.iso`), press `e` at GRUB, and append the line from the kickstart's header: `inst.ks=https://repositories.onezeroone.dev/ks/ozo-linux-lab-almalinux-10-vm.cfg ip=172.16.1.3::172.16.1.1:255.255.255.0:::none nameserver=1.1.1.1`. Then press Ctrl+X. Correct the ISO label in the header's example from the real GRUB line.
+1. **Verify the first real install** (Linny, over SSH as root to 172.16.1.3, once the human has added his key). The human reinstalled `OZO Linux Lab AlmaLinux` from the live kickstart on 2026-12-05. **Verified** by the consultant that day: the VM is running, the ISO was ejected (so `reboot --eject` worked, or the human removed it), and TCP 22 answers.
+   - Ask the human for the real GRUB line they used, and correct the ISO label in the header's example (`inst.stage2=hd:LABEL=...`).
    - Check and record in KNOWLEDGE.md:
      - the `ip=` network works with the AD lab DC off;
      - the OS lands on `sda` and the 4 data disks are untouched;
-     - `reboot --eject` ejects the ISO;
      - console login forces root's password change;
      - SSH as root works with a key and refuses a password;
      - `dnf-automatic.timer` is enabled and `/etc/dnf/automatic.conf` has `reboot = never`.
@@ -56,7 +55,7 @@ None. The first real install needs the human to merge to `main`.
 
 ## Done but unverified
 
-- No real install of any kickstart since the 2026-12-04 and 2026-12-05 changes. Validation is ksvalidator, ShellCheck and the policy checks only.
+- The lab kickstart's first real install (2026-12-05), with the post-install checks still to do (step 1). The guests haven't been installed since the 2026-12-04 changes. Validation is ksvalidator, ShellCheck and the policy checks only.
 - The `%pre` guard's message in Anaconda's error dialog; the GRUB `ip=` line with an empty interface field; whether an OpenZFS EL10 kmod repo exists.
 
 ## Open questions

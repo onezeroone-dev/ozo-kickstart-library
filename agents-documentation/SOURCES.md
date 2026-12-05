@@ -13,3 +13,6 @@
 | NetworkManager `src/nm-initrd-generator/nmi-cmdline-reader.c` (upstream main) | 2026-12-04 | An empty interface field in `ip=` builds an unbound connection | Current (not run) |
 | Contesta's audit scripts in the session scratchpad | 2026-12-04 | Mutant and probe evidence behind the round-1 and round-2 verdicts; temporary, may be gone | Ephemeral |
 | [AlmaLinux wiki: repositories and vault](https://wiki.almalinux.org/repos/) | 2026-12-04 (reference for M2) | Where old minor releases go | Current |
+| AlmaLinux 10.3 `dnf-automatic-4.20.0` RPM and its systemd units (`rpm -q`, `dnf repoquery`, `AutomaticConfig` class) | 2026-12-05 | EL10 uses dnf 4; config keys, reboot values and timer behaviour | Current |
+| AlmaLinux 10 openssh-server RPM | 2026-12-05 | Ships 40-redhat-crypto-policies.conf and 50-redhat.conf | Current |
+| ozo-preseed-library (`~/Git/Orchestrator/ozo-preseed-library`) and Contesta's 2026-12-05 audits | 2026-12-05 | The sibling library this one is kept at parity with; the round-3 findings applied here | Current |

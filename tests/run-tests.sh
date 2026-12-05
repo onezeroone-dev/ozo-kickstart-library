@@ -9,14 +9,48 @@
 #      any repo line is for a different release;
 #   2. runs "ksvalidator -e -v <version>" (deprecations count as errors);
 #   3. runs shellcheck on each extracted shell script section (%post etc.);
-#   4. runs the policy and regression checks in tests/kscheck.py: every
-#      account with a password is expired with a top-level "chage -d 0" in a
-#      bash or sh chroot %post with --erroronfail, where a failed chage can't
-#      be hidden by a later command (DECISIONS.md D2 and D3); no script sets
-#      a password with chpasswd, "passwd --stdin", "usermod -p" or
-#      "useradd -p"; install URLs use HTTPS; the AppStream repo points at
-#      AppStream; no "firewall-offline-cmd --permanent" or "firewall-cmd" in
-#      %post; and no duplicate "services" or "network" lines.
+#   4. runs the policy and regression checks in tests/kscheck.py, which
+#      reads the shell sections with a small tokenizer and fails closed on
+#      any it can't follow:
+#      - every account with a password is expired with a top-level
+#        "chage -d 0" in a bash or sh chroot %post with --erroronfail; the
+#        chage is the last command or comes after "set -e" with no "set +e"
+#        at any depth in between; no exit comes before it; and no later
+#        command changes passwords or ageing, touches /etc/shadow or runs
+#        code the checks can't read (DECISIONS.md D2 and D3);
+#      - no script sets, removes or unlocks a password (chpasswd, newusers,
+#        "passwd --stdin", "passwd -d", "passwd -u", "useradd -p",
+#        "usermod -p", "usermod -U");
+#      - no script runs eval, source, ".", alias or trap, anywhere, because
+#        the checks can't follow them;
+#      - install URLs use HTTPS; the AppStream repo points at AppStream;
+#        no "firewall-offline-cmd --permanent" or "firewall-cmd" in %post;
+#        no duplicate "services" or "network" lines;
+#      - LF line endings (a CR would reach the %post interpreter);
+#      - the header URL is the file's published URL, and every inst.ks= in
+#        the header matches it;
+#      - no script sets dnf-automatic's reboot to when-changed or
+#        when-needed;
+#      - for lab files only (a file name or header URL starting with
+#        ozo-linux-lab-, or a first header line naming the OZO Linux Lab):
+#        the human's values pinned by file name in LAB_PINS (a lab file with
+#        no entry fails); for ozo-linux-lab-almalinux-10-vm.cfg, the static
+#        network 172.16.1.3/24, gateway 172.16.1.1 and DNS 1.1.1.1 in the
+#        header, the network line and the header's GRUB lines; the OS on sda
+#        only; a header "OS disk : /dev/sda, at least N GiB" no smaller than
+#        the partition layout, and a %pre --erroronfail disk guard that, run
+#        under sh against a fake /sys (as nobody, with a minimal PATH, no
+#        network where unshare works, and a time limit), exits non-zero for
+#        a missing sda, a 10 GiB sda and one a sector under N GiB, and 0 for
+#        N GiB, running no command by path and hiding no "not found"; every
+#        script section bash or sh, so the SSH and update checks can read
+#        it; an sshd drop-in, read before 50-redhat.conf, with
+#        PermitRootLogin prohibit-password, PasswordAuthentication no and
+#        KbdInteractiveAuthentication no, and nothing else changing the SSH
+#        configuration; and dnf-automatic installed, enabled with
+#        dnf-automatic.timer, and configured with apply_updates = yes,
+#        upgrade_type = default and reboot = never, and nothing else
+#        changing it.
 # Kickstarts are found by name, *.cfg in any case, including symbolic links.
 # When it tests the repo (no folder given), it then runs tests/self-test.sh,
 # which checks that the suite catches broken copies of the kickstarts.

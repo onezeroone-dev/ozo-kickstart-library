@@ -1,9 +1,9 @@
 # Agent documentation: ozo-kickstart-library
 
 ozo-kickstart-library is a collection of Anaconda kickstart files for unattended
-AlmaLinux 9 and 10 installs: generic KVM guests, a three-node Kubernetes lab
-(`za-k8s-*`) and a Minisforum U500H mini PC. Guests built with `ozo-virt-install`
-point their installer at these files. The repo's `index.html` redirects to
+AlmaLinux 9 and 10 installs: generic KVM guests and the OZO Linux Lab's
+AlmaLinux VM on Hyper-V. Guests built with `ozo-virt-install` point their
+installer at these files. The repo's `index.html` redirects to
 onezeroone.dev, which suggests the repo is served as a web directory.
 
 These files carry project state between sessions. They're written for an
@@ -25,12 +25,14 @@ Approved plans are kept in [plans/](plans/), named
 
 ## Other project docs
 
-- [../README.md](../README.md): one-paragraph description.
-- [../LICENSE](../LICENSE): GPL-3.0.
+- [../README.md](../README.md): the kickstarts, usage, password policy, how to run the tests, licence and credits.
+- [../LICENSE](../LICENSE): GPL-2.0.
 - [../index.html](../index.html): redirect page for the web directory.
 - The kickstarts: `guest.onezeroone.dev-ks.cfg` (AlmaLinux 9 guest),
-  `ozo-almalinux-10-guest-ks.cfg` (AlmaLinux 10 guest), `za-k8s-control-ks.cfg`,
-  `za-k8s-w01-ks.cfg`, `za-k8s-w02-ks.cfg` (Kubernetes lab), `za-u500h-ks.cfg` (bare metal, LUKS).
+  `ozo-almalinux-10-guest-ks.cfg` (AlmaLinux 10 guest), `ozo-linux-lab-almalinux-10-vm.cfg`
+  (OZO Linux Lab AlmaLinux VM on Hyper-V). The `za-*` files were removed on 2026-12-04.
+
+Related project: `OZO-Linux-Lab-Install-VMs` (planned unattended installs of the lab VMs).
 
 Related repos: `ozo-virt-install` (creates guests from these kickstarts),
 `ozo-onezeroone-release` (One Zero One repository; not yet used by any kickstart).
@@ -46,4 +48,8 @@ anyone new. Commela builds the credits in the repo's root README from this
 list, so keep it accurate and don't remove past contributors.
 
 - Claude (consultant): onboarding setup and coordination
-- Linny: Senior Server Engineer; onboarding plan
+- Linny: Senior Server Engineer; onboarding plan, Hyper-V lab kickstart, fixes, validation and the test suite
+- Commela: README and comment headers
+- Pshelly: PowerShell test wrapper (`tests/run-tests.ps1`)
+- Contesta: test audit and official runs
+- Lawra: licensing and disclosure review of the README

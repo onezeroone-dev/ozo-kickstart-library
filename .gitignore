@@ -1,0 +1,2 @@
+# Python bytecode caches, for example from running tests/kscheck.py
+__pycache__/

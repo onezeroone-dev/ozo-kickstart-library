@@ -2,6 +2,13 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-04 (evening)
+
+- Agents: consultant, Linny
+- The human removed the `za-*` kickstarts and decided M5: `chage -d 0` for the account with the dictionary password; root stays locked in the guests.
+- Linny wrote `ozo-linux-lab-almalinux-10-vm.cfg` (Hyper-V Gen 2, no user, static 172.16.1.3, key-only root SSH, download-only updates). He fixed the guests' duplicate `network` and `services` lines, the invalid `firewall-offline-cmd --permanent`, the AppStream URL, HTTP, and open-vm-tools.
+- The human set up WSL `AlmaLinux-10`. All three files pass `ksvalidator -e` and shellcheck (re-run by the consultant). No real install yet. OEMDRV idea moved to OZO-Linux-Lab-Install-VMs.
+
 ## 2026-12-04
 
 - Agents: consultant, Linny

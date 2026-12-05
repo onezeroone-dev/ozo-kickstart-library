@@ -71,3 +71,17 @@ supersedes the old one, and note that in the old entry.
 - **Decision:** The KVM guests' password-SSH first-login gap (anyone who reaches a fresh guest can claim `user`) is documented in the README for now. PaulBlart's review is deferred to a future session.
 - **Why:** Decided by the human; the focus is the Linux Lab kickstart, which isn't affected (key-only SSH).
 - **Revisit if:** The AlmaLinux 9 guest is updated (planned with its blog post), or anyone uses the guests outside a controlled network.
+
+## D10: Keep guest.onezeroone.dev-ks.cfg on AlmaLinux 9 for now (2026-12-04)
+
+- **Decision:** The AlmaLinux 9 guest stays on 9 and keeps its file name. It got only the D3 expiry, the fixes, a `%post` and header text.
+- **Alternatives:** Delete it; retarget it to AlmaLinux 10 now.
+- **Why:** Decided by the human: blog posts link to it. The human doesn't want new AlmaLinux 9 kickstarts, and plans to bring this one up to 10 with Linny while staging the blog post update.
+- **Revisit if:** That future session happens (PLAN.md M8).
+
+## D11: Test suite design (2026-12-04)
+
+- **Decision:** Tests run in the WSL distro `AlmaLinux-10` (D6), driven by `tests/run-tests.sh`, with a PowerShell wrapper `tests/run-tests.ps1` for convenience (Pshelly). The wrapper has a minimal comment header and no tests of its own, at the human's request. Every `*.cfg` is discovered automatically, and the release comes from the `# Version` header, cross-checked against every install source. The self-test builds broken copies at run time; no broken `.cfg` is ever committed.
+- **Alternatives:** Committed bad-kickstart fixtures (rejected: the server would publish installable kickstarts with an unexpired password, and discovery would pick them up); a container (no runtime installed).
+- **Why:** Contesta's recommendation, accepted by the human; the rest is Linny's design.
+- **Revisit if:** The repo stops being served as a web directory, or CI is added.

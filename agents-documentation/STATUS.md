@@ -2,55 +2,54 @@
 
 Last handoff: 2026-12-04
 
-The human removed the four `za-*` kickstarts on 2026-12-04. Three remain:
-`guest.onezeroone.dev-ks.cfg` (AlmaLinux 9 KVM guest),
-`ozo-almalinux-10-guest-ks.cfg` (AlmaLinux 10 KVM guest) and the new
-`ozo-linux-lab-almalinux-10-vm.cfg` (AlmaLinux 10 Hyper-V VM for the OZO Linux
-Lab, written by Linny). PLAN.md M5 is done: the two guests expire `user`'s
-password with `chage -d 0 user` (root stays locked), and the lab VM expires
-root's (it has no other user). Linny also fixed the onboarding findings in the
-guest files (see LOG.md). All three pass `ksvalidator -e` and shellcheck on
-their `%post`, run in WSL `AlmaLinux-10` on 2026-12-04 by Linny and re-run by
-the consultant. Nothing has been installed for real yet.
+The library has three kickstarts:
 
-`main` is live (README.md, Project handoff rules): merging publishes.
+- `guest.onezeroone.dev-ks.cfg`: AlmaLinux 9 KVM guest. It stays on 9 on purpose because blog posts link to it (D10).
+- `ozo-almalinux-10-guest-ks.cfg`: AlmaLinux 10 KVM guest.
+- `ozo-linux-lab-almalinux-10-vm.cfg`: AlmaLinux 10 for the OZO Linux Lab's Hyper-V VM (D5).
+
+Every account with the dictionary password is expired with `chage -d 0` (D3). The repo has an automated test suite with a 44-case self-test. Contesta audited it twice on 2026-12-04, and her round-2 verdict is **green and sound**: exit 0 on stable files. The README documents the kickstarts, how to use them, the password policy and the tests. LICENSE is GPL-2.0 (D8). All of this is on the `development` branch. Merging to `main` publishes within minutes (README.md, Project handoff rules), and that's when the lab kickstart becomes fetchable at `https://repositories.onezeroone.dev/ks/ozo-linux-lab-almalinux-10-vm.cfg`.
+
+Test command (PowerShell, repo root): `pwsh tests/run-tests.ps1`. Details in KNOWLEDGE.md.
 
 ## Blocker
 
-None.
+None. The first real install needs the human to merge to `main`.
 
 ## Next steps
 
-1. **Test suite refinements (Linny; Contesta's round-2 notes, 2026-12-04).** The suite is green and sound; these are improvements, not blockers:
-   - The four self-test cases at `tests/self-test.sh:174,177,184,189` assert text that also matches `ok:` lines. Assert `FAIL: ...` instead.
-   - False positives in `release_of()` (`tests/kscheck.py:97-100`): third-party repos with no `/N/` release segment fail, for example ELRepo `el10`, the EPEL metalink `epel-10` and `pkgs.k8s.io`. Recognise these forms or skip third-party repos, and add positive cases.
+1. **First real install of the lab VM**, after the human merges to `main`. The VM `OZO Linux Lab AlmaLinux` already exists (created by OZO-Linux-Lab-Create-VMs; see `~/Git/Orchestrator/claude/labs/ozo-linux-lab.md`).
+   - Boot the ISO, press `e` at GRUB, and append the line from the kickstart's header to the `linux` line: `inst.ks=https://repositories.onezeroone.dev/ks/ozo-linux-lab-almalinux-10-vm.cfg ip=172.16.1.3::172.16.1.1:255.255.255.0:::none nameserver=1.1.1.1`. Then press Ctrl+X.
+   - Check each of these, and record the results in KNOWLEDGE.md:
+     - the `ip=` network works with the AD lab DC off;
+     - the OS lands on `sda` and leaves the 4 data disks alone;
+     - `reboot --eject` ejects the ISO;
+     - console login forces root's password change;
+     - SSH as root works with a key and refuses a password.
+   - The lab notes say the ISO is `AlmaLinux-10.3-x86_64-boot.iso` (network install); that's fine with this kickstart's `url`. The ISO label in the header's example (`inst.stage2=hd:LABEL=...`) is a guess; correct it from the real GRUB line.
+   - Then remove the "hasn't yet been used for a real install" sentence from README.md.
+2. **Test suite refinements (Linny).** These are Contesta's round-2 notes; none blocks anything:
+   - Four self-test cases (`tests/self-test.sh:174,177,184,189`) assert text that also matches `ok:` lines. Assert `FAIL: ...` instead.
+   - False positives in `release_of()` (`tests/kscheck.py:97-100`): repos without a `/N/` segment fail, for example ELRepo `el10`, the EPEL metalink `epel-10` and `pkgs.k8s.io`. Recognise these forms or skip third-party repos, and add positive (exit 0) cases.
    - `PASSWORD_SETTERS` matches any later `-p` on the line (`useradd -r svc && mkdir -p ...`).
-   - `commands()` heuristic false positives: `$((1<<2))`, `<<END-OF`, `set -x -e`.
-   - Holes in the chage rule: a `set +e` after `set -e`; a multi-line `( chage ... ) || true`; `passwd -d` / `usermod -U`.
-   - No committed test for the silent-lint branch (`run-tests.sh:136-138`). It was verified to work by a probe.
-2. **First real install** of `ozo-linux-lab-almalinux-10-vm.cfg` on
-   `OZO Linux Lab AlmaLinux`, after the human merges to `main`. The GRUB line
-   is in the file's header (lines 22–31). Check: the `ip=` network works with
-   the DC off; the OS lands on `sda`; `reboot --eject` ejects the ISO; console
-   login forces root's password change; SSH by key works afterwards.
-3. Remaining findings (Linny, 2026-12-04), for the human to decide:
-   - should fix: `ozo-almalinux-10-guest-ks.cfg` `%post` has no `set -e`;
-   - consider: `guest.onezeroone.dev-ks.cfg:89` still leaves cockpit and dhcpv6-client open, unlike the AlmaLinux 10 guest;
-   - consider: `guest.onezeroone.dev-ks.cfg:98` sets `crashkernel=` beside the kdump addon's `--reserve-mb='auto'` (redundant, possibly conflicting; unverified).
-4. M3 with Commela: README listing each kickstart and how to pass `inst.ks=`;
-   readability pass on the lab file's header, which is now usage documentation.
+   - `commands()` false positives: `$((1<<2))`, `<<END-OF`, `set -x -e`.
+   - Holes in the chage rule: `set +e` after `set -e`; a multi-line `( chage ... ) || true`; `passwd -d` / `usermod -U`.
+   - No committed test for the silent-lint branch (`tests/run-tests.sh:136-138`). A probe showed it works.
+   - Contesta re-audits afterwards. Take her official run only while nobody is editing `tests/`.
+3. **Guest kickstart follow-ups** (the human, with Linny, in a future session):
+   - Bring `guest.onezeroone.dev-ks.cfg` up to AlmaLinux 10 while the human updates its blog post (D10).
+   - PaulBlart reviews the guests' password-SSH first-login gap (D9).
+   - Open findings: `ozo-almalinux-10-guest-ks.cfg` `%post` has no `set -e`; the AlmaLinux 9 guest leaves cockpit and dhcpv6-client open; it sets `crashkernel=` alongside the kdump addon.
+4. **ozo-virt-install** (other repo): `ozo-virt-install-guest-example.conf:3` points at `/ks/almalinux-10.0-minimal.cfg`, which returns 404. It should probably be `ozo-almalinux-10-guest-ks.cfg`.
 
 ## Done but unverified
 
-- All edits are validated by `ksvalidator` and shellcheck only, not by an install.
-- `--asprimary` was dropped from the guests because they have an EFI partition, so they're presumably UEFI/GPT. If any real guest boots BIOS, the EFI partition is the real problem. **Inferred**.
-- The GRUB `ip=` line with an empty interface field: from NetworkManager source, not run.
+- No kickstart has been installed for real since the 2026-12-04 changes. Validation is ksvalidator, shellcheck and the policy checks only.
+- The GRUB `ip=` line with an empty interface field is based on NetworkManager source; it hasn't been run.
+- `--asprimary` was dropped from the guests on the inference that they're UEFI/GPT (they have EFI partitions).
+- Whether Anaconda follows the server's 302 redirect for a wrong path, and how it reports a 404, is untested.
 
 ## Open questions
 
-- Resolved 2026-12-04: the live clone is served at
-  `https://repositories.onezeroone.dev/ks/<file>` (stated by the human; probed by Linny).
-- `ozo-virt-install-guest-example.conf:3` in ozo-virt-install points at
-  `/ks/almalinux-10.0-minimal.cfg`, which doesn't exist here (404). Probably
-  should be `ozo-almalinux-10-guest-ks.cfg`. Found by Commela 2026-12-04.
-- Does the AlmaLinux 10 guest still want `apply_updates = yes`? (The lab VM is now download-only because of ZFS.)
+- `ozo-almalinux-10-guest-ks.cfg` still has `apply_updates = yes`. Keep it? (The lab VM is download-only because of ZFS.)
+- The `za-*` files stay in public git history after the merge. Lawra would rewrite history only if the human considers their details (LUKS passphrase `password`, 10.42.24.0/24, hostnames, name) sensitive.

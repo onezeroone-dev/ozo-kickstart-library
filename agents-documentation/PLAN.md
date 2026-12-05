@@ -1,0 +1,28 @@
+# Plan
+
+## Goal
+
+A public library of kickstarts that are safe to publish (only the
+intentional, forced-change dictionary password of DECISIONS.md D2, and no
+personal details the human doesn't want public), valid for their target
+release, consistent with each other, documented, and checked by an automated
+test suite.
+
+## Milestones
+
+Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
+
+- [x] **M1: Understand the project** (2026-12-04): reading done, see KNOWLEDGE.md. Deployment answered by the human: `main` is served at `https://repositories.onezeroone.dev/ks/`. Plan: [plans/ozo-kickstart-library-onboarding-plan-1.md](plans/ozo-kickstart-library-onboarding-plan-1.md)
+- [x] **M2: Initial code review** (2026-12-04): ksvalidator, shellcheck and consistency review by Linny. Must-fix and should-fix findings fixed in the remaining files. The `za-*` files were removed by the human (D4). Three minor findings remain for a future session (STATUS.md step 3).
+- [x] **M3: Comments and documentation pass with Commela** (2026-12-04): README rewritten (kickstarts table, usage, password policy, server behaviour, tests, licence, credits). Comment headers made consistent. Lawra reviewed the README's disclosure and disclaimers.
+- [x] **M4: Automated test suite** (2026-12-04): `tests/run-tests.sh`, `tests/kscheck.py`, `tests/self-test.sh` (44 cases) by Linny, and the `tests/run-tests.ps1` wrapper by Pshelly. Contesta's round-2 verdict: green and sound. Refinements are listed in STATUS.md step 2. A live install test is part of M7.
+- [x] **M5: Force a password change at first login** (2026-12-04): `chage -d 0` in every kickstart's `%post` (D3), enforced by the test suite. Not yet verified by a real login (M7).
+- [x] **M6: Hyper-V kickstart for the OZO Linux Lab** (2026-12-04): `ozo-linux-lab-almalinux-10-vm.cfg` by Linny (D5).
+- [ ] **M7: First real install of the lab kickstart** on `OZO Linux Lab AlmaLinux`, after the merge to `main` (STATUS.md step 1).
+- [ ] **M8: Update the AlmaLinux 9 guest to AlmaLinux 10**, together with its blog post (D10), including PaulBlart's review of guest SSH (D9).
+
+## Plan variants
+
+| Plan file | Status | Notes |
+|---|---|---|
+| `plans/ozo-kickstart-library-onboarding-plan-1.md` | Selected | Only variant; written 2026-12-04 by Linny. |

@@ -1,0 +1,87 @@
+# Decisions
+
+Append-only. Newest at the bottom. To change a decision, add a new entry that
+supersedes the old one, and note that in the old entry.
+
+## D1: Work on branch development for onboarding (2026-12-04)
+
+- **Decision:** Onboarding work (agent documentation, then review and fixes) happens on the `development` branch. Agents don't commit or push; the consultant commits after review.
+- **Alternatives:** Working directly on `main`; a separate onboarding branch per agent.
+- **Why:** Decided by the human on 2026-12-04. Keeps `main` as the published state while the project is reviewed, and fits the human's habit of squash-merging feature branches.
+- **Revisit if:** The human changes branching practice for these repos.
+
+## D2: Publish a dictionary password, not a real one (2026-12-04)
+
+- **Decision:** The kickstarts keep the well-known password `password` for
+  their users, root and the U500H's LUKS passphrase. This is deliberate,
+  decided by the human.
+- **Alternatives:** A strong password, plaintext or `--iscrypted` hash; locked
+  accounts with `sshkey`; prompting at install time.
+- **Why:** `main` is published on a live server within minutes, and several
+  kickstarts are examples referenced in blog posts on onezeroone.dev, or lab
+  builds (like OZO-AD-Lab) that hold no private or sensitive data. The human
+  judges an obvious password that must be changed at first login to be
+  marginally better than publishing a real password, even hashed, because a
+  hash can be cracked offline and invites reuse.
+- **Caveat:** The "must be changed" part isn't implemented yet: no kickstart
+  expires the password (checked 2026-12-04). PLAN.md M5 tracks it.
+- **Revisit if:** A kickstart is used for a host that holds private data or is
+  reachable from the internet, or the expiry in M5 is ruled out.
+- **Update 2026-12-04:** the caveat is resolved by D3. The LUKS case went away with `za-u500h`.
+
+## D3: Expire the dictionary password with chage (2026-12-04)
+
+- **Decision:** Every kickstart runs `chage -d 0 <account>` in `%post` for the account that has the password `password`. In the two KVM guests that's `user`, and root stays locked (`rootpw --lock`). The lab VM has no regular user, so it's root.
+- **Alternatives:** `passwd -e`; unlocking root in the guests too.
+- **Why:** Decided by the human on 2026-12-04. It completes D2. Root stays locked in the guests because unlocking it would add a second way in for no benefit.
+- **Revisit if:** A kickstart gains another account with a password.
+
+## D4: Remove the za-* kickstarts (2026-12-04)
+
+- **Decision:** `za-k8s-control`, `za-k8s-w01`, `za-k8s-w02` and `za-u500h` are deleted.
+- **Why:** The human judged them problematic and no longer needed. This also closes the personal-details and AlmaLinux 9.5 questions from onboarding.
+
+## D5: The OZO Linux Lab AlmaLinux VM kickstart (2026-12-04)
+
+- **Decision:** `ozo-linux-lab-almalinux-10-vm.cfg` is "generalized": no regular user, no hostname. It uses a static IP 172.16.1.3/24, gateway 172.16.1.1, DNS 1.1.1.1 only, so it works without the AD lab DC (DHCP). Root logs in first at the console; SSH allows root by key only. dnf-automatic only downloads updates.
+- **Alternatives:** DHCP with a reservation on the DC (Linny's first suggestion); `rootpw --allow-ssh`; applying updates automatically.
+- **Why:** Static IP, no user and the 172.16.1.3 address were chosen by the human. Key-only SSH: Linny, so a published root password isn't accepted over SSH. Download-only: Linny's finding, accepted by the human, because an automatic kernel update can leave the ZFS kmod unloadable.
+- **Revisit if:** The lab needs domain-join tests (DNS must then include the DC, 172.16.1.2).
+
+## D6: Validate in WSL AlmaLinux 10 (2026-12-04)
+
+- **Decision:** Validation runs in the WSL distro `AlmaLinux-10` with EL packages (`pykickstart`, EPEL `ShellCheck`), as root from Windows: `wsl.exe -d AlmaLinux-10 -u root -- <cmd>`.
+- **Alternatives:** A container (no runtime installed); PyPI pykickstart in a venv (used once as a stopgap).
+- **Why:** Offered by the human on 2026-12-04. It's the target distro's own pykickstart, and it persists for the test suite.
+
+## D7: OEMDRV automation lives elsewhere (2026-12-04)
+
+- **Decision:** Linny's idea of an `OEMDRV` disk for unattended Hyper-V installs belongs in the OZO-Linux-Lab-Install-VMs repo, not here.
+- **Why:** Decided by the human; this repo holds kickstarts only.
+
+## D8: GPL-2.0, no copyright line, no per-file licence headers (2026-12-04)
+
+- **Decision:** The repo is licensed under GPL-2.0, like the other OZO repos. The GPL-3.0 LICENSE was a mistake, and it was replaced with the GPL-2.0 text. The README has no copyright line. The `.cfg` and test files get no SPDX or licence headers.
+- **Alternatives:** Lawra's review (2026-12-04) suggested stating "only" or "or later", adding a copyright line, and adding SPDX headers to each `.cfg`, because the files are fetched one at a time.
+- **Why:** Decided by the human: match the other repos; LICENSE in the repo makes the terms clear.
+- **Revisit if:** Files are distributed outside the repo in a way that separates them from LICENSE.
+
+## D9: Guest SSH hardening deferred (2026-12-04)
+
+- **Decision:** The KVM guests' password-SSH first-login gap (anyone who reaches a fresh guest can claim `user`) is documented in the README for now. PaulBlart's review is deferred to a future session.
+- **Why:** Decided by the human; the focus is the Linux Lab kickstart, which isn't affected (key-only SSH).
+- **Revisit if:** The AlmaLinux 9 guest is updated (planned with its blog post), or anyone uses the guests outside a controlled network.
+
+## D10: Keep guest.onezeroone.dev-ks.cfg on AlmaLinux 9 for now (2026-12-04)
+
+- **Decision:** The AlmaLinux 9 guest stays on 9 and keeps its file name. It got only the D3 expiry, the fixes, a `%post` and header text.
+- **Alternatives:** Delete it; retarget it to AlmaLinux 10 now.
+- **Why:** Decided by the human: blog posts link to it. The human doesn't want new AlmaLinux 9 kickstarts, and plans to bring this one up to 10 with Linny while staging the blog post update.
+- **Revisit if:** That future session happens (PLAN.md M8).
+
+## D11: Test suite design (2026-12-04)
+
+- **Decision:** Tests run in the WSL distro `AlmaLinux-10` (D6), driven by `tests/run-tests.sh`, with a PowerShell wrapper `tests/run-tests.ps1` for convenience (Pshelly). The wrapper has a minimal comment header and no tests of its own, at the human's request. Every `*.cfg` is discovered automatically, and the release comes from the `# Version` header, cross-checked against every install source. The self-test builds broken copies at run time; no broken `.cfg` is ever committed.
+- **Alternatives:** Committed bad-kickstart fixtures (rejected: the server would publish installable kickstarts with an unexpired password, and discovery would pick them up); a container (no runtime installed).
+- **Why:** Contesta's recommendation, accepted by the human; the rest is Linny's design.
+- **Revisit if:** The repo stops being served as a web directory, or CI is added.

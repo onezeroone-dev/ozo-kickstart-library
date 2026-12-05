@@ -35,6 +35,10 @@ Approved plans are kept in [plans/](plans/), named
 Related repos: `ozo-virt-install` (creates guests from these kickstarts),
 `ozo-onezeroone-release` (One Zero One repository; not yet used by any kickstart).
 
+## Project handoff rules
+
+- **`main` is live.** It's cloned to a public web server on a short interval, so a merge to `main` publishes within minutes. Treat merging as publishing, and don't rename or remove a kickstart without checking for blog posts on onezeroone.dev that link to it.
+
 ## Contributors
 
 Agents who have worked on this project, with their role. Each handoff adds

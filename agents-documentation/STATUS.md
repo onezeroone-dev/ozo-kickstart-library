@@ -3,13 +3,16 @@
 Last handoff: 2026-12-04
 
 The project is being onboarded. Linny read every file on 2026-12-04 and wrote
-the onboarding plan; nothing in the project was changed. The repo is **public**
-on GitHub, and every kickstart sets a well-known plaintext password: a `wheel`
-user with password `password` (all six), `rootpw password` (three Kubernetes
-files), and LUKS passphrase `password` (`za-u500h-ks.cfg`), with SSH enabled and
-open in the firewall. Any host installed from these files and left unchanged is
-reachable with published credentials, and the U500H's disk encryption protects
-nothing. There is no automated test suite (critical under the global testing standard).
+the onboarding plan; nothing in the project was changed. The repo is **public**,
+and `main` is cloned to a live web server on a short interval, so anything
+merged to `main` is published within minutes (see README.md, Project handoff
+rules). The kickstarts use the dictionary password `password` on purpose
+(DECISIONS.md D2): they are blog examples and lab builds, and a throwaway
+password meant to be changed is preferred over publishing a real one, even
+hashed. **However, no kickstart currently forces that change**: none runs
+`chage -d 0` or `passwd -e` (checked 2026-12-04), and `guest.onezeroone.dev-ks.cfg`
+has no `%post` at all. PLAN.md M5 tracks this for the human to decide. There is
+no automated test suite (critical under the global testing standard).
 
 ## Blocker
 
@@ -17,9 +20,10 @@ None for the plan. The password finding needs the human's attention first.
 
 ## Next steps
 
-1. Show the human the credentials finding (KNOWLEDGE.md, "Plaintext passwords")
-   and ask whether any running host still uses them. Suggest PaulBlart reviews
-   it (plan section b) and Lawra looks at the personal details in public files.
+1. Ask the human about PLAN.md M5: should each kickstart expire the default
+   passwords in `%post` (for example `chage -d 0 <user>`), so the first login
+   forces a change? Lawra can look at the personal details in the `za-*` files
+   when convenient.
 2. Follow [plans/ozo-kickstart-library-onboarding-plan-1.md](plans/ozo-kickstart-library-onboarding-plan-1.md),
    starting at M2: `ksvalidator -v RHEL9 <file>` / `-v RHEL10 <file>` for each
    kickstart, in a throwaway container with `pykickstart` (not installed on the
@@ -32,9 +36,12 @@ None for the plan. The password finding needs the human's attention first.
 
 ## Open questions
 
-- Is this repo deployed to `https://repositories.onezeroone.dev/ks/`? The
-  `ozo-virt-install` example config points there, at a file name
+- Which URL serves the live clone? The `ozo-virt-install` example config
+  points at `https://repositories.onezeroone.dev/ks/` and a file name
   (`almalinux-10.0-minimal.cfg`) that isn't in this repo.
+- Linny will have a Linux lab VM on the human's Hyper-V host once the human
+  sets it up. Check with the human whether it's available before planning a
+  live install test (plan section d, step 4).
 - Are the `za-*` files meant to be public examples, or private host builds that
   should move to a private repo?
 - Are the Kubernetes lab hosts still in use, and on AlmaLinux 9.5 (now past its

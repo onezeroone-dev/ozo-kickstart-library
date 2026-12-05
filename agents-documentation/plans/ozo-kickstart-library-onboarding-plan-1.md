@@ -36,10 +36,9 @@ In a throwaway `almalinux:10` container with `pykickstart` and `shellcheck`:
 Findings so far:
 
 **Must fix**
-- Well-known plaintext passwords in a public repo: `wheel` user `password` (all
-  six), `rootpw password` (three k8s files), LUKS passphrase `password`
-  (`za-u500h`). Use locked accounts with `sshkey`, or `--iscrypted` hashes
-  supplied outside the repo; never a LUKS passphrase in the file.
+- ~~Well-known plaintext passwords~~: intentional, decided by the human
+  2026-12-04 (DECISIONS.md D2). What remains is that nothing forces the
+  change at first login (PLAN.md M5).
 - No automated test suite (CRITICAL under the global testing standard). See (d).
 
 **Should fix**
@@ -70,12 +69,14 @@ Proposed suite, runnable on a development machine in a throwaway container:
 
 1. **Syntax:** `ksvalidator` on every `*.cfg` with the version named in a
    machine-readable header line (for example `# ozo-ks-version: RHEL10`).
-2. **Policy (fails today):** no `--password=` without `--iscrypted`, no
-   `rootpw` with a plaintext value, no `--passphrase=`, no `http://` sources,
-   every `repo` URL's path matches its `--name`.
+2. **Policy:** per DECISIONS.md D2 the dictionary password is allowed, but
+   every account given one must be expired in `%post` (once M5 is decided);
+   no other plaintext password; no `http://` sources; every `repo` URL's path
+   matches its `--name`.
 3. **Post scripts:** extract `%post` bodies and run `shellcheck -s bash`.
 4. **Live install (separate, opt-in):** boot one guest kickstart in a disposable
-   VM (nested KVM or the human's Hyper-V host, with a test key) and check it
+   VM (Linny's Linux lab VM on the human's Hyper-V host, once the human has
+   set it up; check with the human first) and check it
    reaches SSH. Not run by default.
 
 Wrap it as `tests/run.sh` (or Bats) and record the command in the README and KNOWLEDGE.md.

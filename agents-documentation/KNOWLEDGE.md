@@ -10,7 +10,9 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 
 ## Architecture and key facts
 
-- The repo is public: anonymous `git ls-remote https://github.com/onezeroone-dev/ozo-kickstart-library.git` succeeded on 2026-12-04. **Verified**.
+- The repo is public: an anonymous HTTPS request to its GitHub page returned 200 on 2026-12-04. **Verified**.
+- **`main` is live.** The repo is cloned to a live web server on a short interval, so changes merged and pushed to `main` are publicly served within a few minutes. **Verified**: stated by the human, 2026-12-04.
+- Some kickstarts are examples referenced in blog posts on onezeroone.dev; others are for lab setups with no private or sensitive data. Renaming or removing a file can break a blog link. **Verified**: stated by the human, 2026-12-04.
 - Licence GPL-3.0. **Verified**: LICENSE.
 - Files and targets (from their header comments and `url` lines): **Verified**
   - `guest.onezeroone.dev-ks.cfg`: AlmaLinux 9 KVM guest, DHCP, VG `almalinux` (header says `guestvg`).
@@ -23,7 +25,7 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 
 ## Pitfalls and fixes
 
-- **Plaintext passwords (CRITICAL, public repo).** `user --password=password` in all six files (a `wheel` member); `rootpw password` twice each in `za-k8s-control` and `za-k8s-w02`, and once in `za-k8s-w01`; `--passphrase=password` for LUKS in `za-u500h`. SSH is enabled and allowed through the firewall. Root is locked later in `%post` for the k8s files, but the `wheel` user stays. **Verified**: file text. Fix: `--iscrypted` hashes at least, better `user --lock` plus an `sshkey` line, and for LUKS no passphrase in the file (prompt at install, or Clevis/TPM2 binding).
+- **Dictionary passwords are intentional** (DECISIONS.md D2): `user --password=password` in all six files (a `wheel` member); `rootpw password` twice each in `za-k8s-control` and `za-k8s-w02`, and once in `za-k8s-w01`; `--passphrase=password` for LUKS in `za-u500h`. Root is locked later in `%post` for the k8s files. **Verified**: file text. **Gap:** nothing forces the change the decision relies on: no `chage -d 0` or `passwd -e` in any file, and `guest.onezeroone.dev-ks.cfg` has no `%post`. **Verified** (2026-12-04, grep). Tracked as PLAN.md M5. The LUKS passphrase can't be expired this way; changing it needs `cryptsetup luksChangeKey` after install.
 - `repo --name="AppStream"` points at the **BaseOS** URL in `guest.onezeroone.dev`, `ozo-almalinux-10-guest`, `za-k8s-w01` and `za-u500h`, so AppStream packages aren't available during install. **Verified**: file text.
 - `za-k8s-control` and `za-k8s-w02` pin `almalinux/9.5`, which is no longer the current 9.x minor; old minors move to the vault, so these installs probably fail now. **Hypothesis**: check the URL.
 - `za-k8s-control` and `za-k8s-w02` run `firewall-cmd` in `%post`, where firewalld isn't running; the others correctly use `firewall-offline-cmd`. **Verified** (text); effect inferred: the changes silently don't apply.

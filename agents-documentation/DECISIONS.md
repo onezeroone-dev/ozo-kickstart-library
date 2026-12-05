@@ -61,6 +61,8 @@ supersedes the old one, and note that in the old entry.
 
 ## D8: GPL-2.0, no copyright line, no per-file licence headers (2026-12-04)
 
+_The copyright part is superseded by D12 (2026-12-05). The rest stands._
+
 - **Decision:** The repo is licensed under GPL-2.0, like the other OZO repos. The GPL-3.0 LICENSE was a mistake, and it was replaced with the GPL-2.0 text. The README has no copyright line. The `.cfg` and test files get no SPDX or licence headers.
 - **Alternatives:** Lawra's review (2026-12-04) suggested stating "only" or "or later", adding a copyright line, and adding SPDX headers to each `.cfg`, because the files are fetched one at a time.
 - **Why:** Decided by the human: match the other repos; LICENSE in the repo makes the terms clear.
@@ -85,3 +87,29 @@ supersedes the old one, and note that in the old entry.
 - **Alternatives:** Committed bad-kickstart fixtures (rejected: the server would publish installable kickstarts with an unexpired password, and discovery would pick them up); a container (no runtime installed).
 - **Why:** Contesta's recommendation, accepted by the human; the rest is Linny's design.
 - **Revisit if:** The repo stops being served as a web directory, or CI is added.
+
+## D12: Copyright line added; supersedes the copyright part of D8 (2026-12-05)
+
+- **Decision:** The README has `Copyright (C) 2025-2026 Andy Lievertz` above the licence statement. 2025 is the year of the repo's first commit (2025-08-04). The licence wording stays "version 2 (GPL-2.0)", and there are still no SPDX or per-file headers.
+- **Why:** Decided by the human. Their D8 choice rested on a misunderstanding of how copyright relates to the GPL: the GPL is a copyright licence, granted by the copyright holder, and the line names that holder. The holder is the human's legal name, because "One Zero One" isn't a legal entity. The general rule, including year ranges, is in the Orchestrator `claude/CLAUDE.md`, "Copyright notices".
+- **Revisit if:** The project changes in a later year: extend the range.
+
+## D13: Lab VM applies all updates, never reboots (2026-12-05)
+
+- **Decision:** `ozo-linux-lab-almalinux-10-vm.cfg` writes `/etc/dnf/automatic.conf` (`upgrade_type = default`, `apply_updates = yes`, `reboot = never`) and enables `dnf-automatic.timer`. That replaces the download-only timer from D5.
+- **Alternatives:** Download-only (the earlier choice, because of ZFS); excluding kernels.
+- **Why:** Decided by the human: a timed reboot would interrupt use of the lab VM, and it gets power-cycled often enough for kernels to take effect. The same policy is used in ozo-preseed-library (D4 there). The ZFS risk is handled by KNOWLEDGE.md.
+- **Not changed:** The guest kickstarts' update settings. The human decided on 2026-12-05 to leave them alone.
+
+## D14: Lab VM disk guard aborts with %pre --erroronfail (2026-12-05)
+
+- **Decision:** A `%pre --erroronfail` section run by sh reads `/sys/block/sda/size` and exits 1 with an `ozo-disk-guard:` message if `sda` is missing or under 70 GiB. The header has `# OS disk : /dev/sda, at least 70 GiB`. The suite runs the guard sandboxed against a fake /sys, and checks that the minimum isn't below the layout.
+- **Alternatives:** Rely on Anaconda's storage check (the earlier state); wait forever, as the Debian guard must.
+- **Why:** Requested by the human for parity with ozo-preseed-library. Linny's design choice: Anaconda aborts cleanly on a failed `%pre --erroronfail` before any storage action, whereas d-i carries on after a failed command.
+- **Revisit if:** The first real install shows the dialog doesn't display the reason.
+
+## D15: Parity with ozo-preseed-library; test scope (2026-12-05)
+
+- **Decision:** Keep this library at parity with ozo-preseed-library: wrapper, test-rule structure, pins by file name, disk guard, automatic updates, copyright and README structure. Differences must be deliberate (EL versus Debian). The checks guard against honest mistakes and fail closed on shell they can't follow. Adversarial bypasses are listed in README Known limits instead of being chased.
+- **Why:** Parity was requested by the human. The scope is the consultant's judgement after Contesta's third audit round (an arms race a heuristic can't win).
+- **Revisit if:** The library takes contributions from people who aren't trusted.

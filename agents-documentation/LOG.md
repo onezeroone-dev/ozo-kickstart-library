@@ -2,6 +2,14 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-05
+
+- Agents: consultant, Linny, Pshelly, Commela, Lawra, Contesta
+- Parity with the new ozo-preseed-library. The consultant created a fresh `development` branch from `main` (the old one had been merged and deleted) and added the copyright line `Copyright (C) 2025-2026 Andy Lievertz` (D12).
+- Linny made the lab kickstart apply all updates and never reboot (D13), and added a `%pre --erroronfail` disk guard (D14). He rewrote `kscheck.py` with a tokenizer, lab pins, SSH, update and guard checks, and closed Contesta's round-2 notes. The self-test went from 44 to 110 to 154 cases.
+- Pshelly fixed the wrapper's comments, in step with the preseed copy. Commela rewrote the README to match the preseed's. Lawra passed the licence and disclosure wording.
+- Contesta's final official run: exit 0, 154/154, 138.8 s; green and sound, fit to report at merge. No real install yet.
+
 ## 2026-12-04 (late evening)
 
 - Agents: consultant, Linny, Commela, Pshelly, Contesta, Lawra

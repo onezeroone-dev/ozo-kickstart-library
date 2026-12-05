@@ -6,7 +6,8 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 ## Environment and commands
 
 - **Test command.** From PowerShell in the repo root: `wsl.exe -d AlmaLinux-10 -u root --cd (Get-Location).Path -- sh tests/run-tests.sh`. Inside an EL shell, from the repo root: `sh tests/run-tests.sh` (optional argument: a directory of `*.cfg` files to test instead). Exit 0 means all checks passed, 1 means a check failed, 2 means a tool is missing. It discovers every `*.cfg` and takes the version from the `# Version : RHELn` header. It runs ksvalidator, shellcheck and the D2/D3 password policy, and guards against today's bugs. **Verified** (2026-12-04, Contesta's official run): exit 0 on the repo. On the pre-fix files it exits 1: 30 failures for all six HEAD~1 kickstarts, 12 for the two guests at HEAD. Linny's earlier "21" was a different selection of files. Contesta's verdict, round 1: green and sound, with coverage gaps that Linny then closed. **Round 2 (2026-12-04): green and sound.** Exit 0 on stable files, self-test 44/44, h01–h10 closed, and every check's self-test cases go red when that check is removed. Remaining notes are in STATUS.md. Take official runs only while nobody is editing `tests/`: three runs today hit half-written scripts. Wrapper: `pwsh tests/run-tests.ps1` (Pshelly), with optional `-Path <Windows folder>`; exit 2 also covers a missing WSL, distro or folder.
-- **Self-test** (`tests/self-test.sh`, Linny, 2026-12-04): 44 cases. Each builds a broken copy of a real kickstart in `mktemp -d` and asserts the exit code **and** the expected FAIL message; a substitution that doesn't apply aborts with exit 2. No broken `.cfg` is ever committed, because the server would publish it. `run-tests.sh` with **no folder argument** runs it too; with a folder (or `-Path`) it doesn't. It takes about 25 s. **Verified**: exit 0.
+- **Current state (2026-12-05):** `pwsh tests/run-tests.ps1` exit 0, self-test **154/154**, 3 kickstarts, about 140 s (Contesta's final official run: 138.8 s, verdict green and sound, fit to report at merge). The 2026-12-04 history follows.
+- **Self-test** (`tests/self-test.sh`, Linny, 2026-12-04): 44 cases (154 since 2026-12-05). Each builds a broken copy of a real kickstart in `mktemp -d` and asserts the exit code **and** the expected FAIL message; a substitution that doesn't apply aborts with exit 2. No broken `.cfg` is ever committed, because the server would publish it. `run-tests.sh` with **no folder argument** runs it too; with a folder (or `-Path`) it doesn't. It takes about 25 s. **Verified**: exit 0.
 - Policy rules enforced since 2026-12-04:
   - `chage -d 0 <name>` must be a top-level command in a bash/sh chroot `%post` that has `--erroronfail`, and either be the last command or come after `set -e`.
   - `chpasswd`, `passwd --stdin`, `usermod -p` and `useradd -p` fail outright.
@@ -14,6 +15,14 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
   - Discovery includes `*.CFG` and symlinks.
 
   The nesting and here-document handling in `kscheck.py` is a heuristic, not a shell parser. **Verified** (self-test).
+
+  Since 2026-12-05 (parity with ozo-preseed-library), `kscheck.py` has a tokenizer (`lex`/`split`) that fails closed (`parse: can't follow`). It also has:
+  - lab pins keyed by file name (`LAB_PINS`; a lab file with no entry fails);
+  - SSH drop-in, automatic-update and disk-guard checks for lab files;
+  - eval, source, `.`, alias and trap failing anywhere;
+  - LF and header-URL checks.
+
+  The full rule list and the known limits are in the root README's "What the tests check". The checks guard against honest mistakes, not hostile input (D15).
 - `.gitattributes` forces LF for `tests/**` and `*.cfg` (the index was already LF). Without it, `autocrlf=true` checks the shell script out with CRLF, which breaks `sh` in WSL. **Verified**.
 - Validation environment: WSL distro `AlmaLinux-10` (10.3) with `pykickstart-3.52.13-1.el10.alma.1`, `epel-release` and `ShellCheck-0.10.0-3.el10_0`. Run as root from Windows with no account: `wsl.exe -d AlmaLinux-10 -u root -- <cmd>`. The repo is at `/mnt/c/Users/aliev/Git/Orchestrator/ozo-kickstart-library`. Run it from PowerShell, because Git Bash mangles `/mnt/...` paths. The distro has no `git`. **Verified** (2026-12-04).
 - Checks: `ksvalidator -e -v RHEL9 guest.onezeroone.dev-ks.cfg`, and `-v RHEL10` for the other two. `-e` treats deprecations as errors. Then extract each `%post` with pykickstart's parser and run `shellcheck -s bash` on it. All exit 0 as of 2026-12-04. **Verified**.
@@ -29,7 +38,9 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 - Files and targets (as of 2026-12-04; the `za-*` files were removed, D4): **Verified**
   - `guest.onezeroone.dev-ks.cfg`: AlmaLinux 9 KVM guest, DHCP, hostname `almalinux`, `qemu-guest-agent`, root locked, `user` expired.
   - `ozo-almalinux-10-guest-ks.cfg`: AlmaLinux 10 KVM guest, DHCP, EPEL + `dnf-automatic` with `apply_updates = yes`, root locked, `user` expired.
-  - `ozo-linux-lab-almalinux-10-vm.cfg`: AlmaLinux 10 Hyper-V Gen 2 VM for the OZO Linux Lab (D5). `ignoredisk --only-use=sda` leaves the ZFS data disks alone. `hyperv-daemons`, static 172.16.1.3, root expired, key-only SSH drop-in `/etc/ssh/sshd_config.d/10-ozo-linux-lab.conf`, `reboot --eject`, needs a disk of at least 70 GiB. The header documents the GRUB line to install it.
+  - `ozo-linux-lab-almalinux-10-vm.cfg`: AlmaLinux 10 Hyper-V Gen 2 VM for the OZO Linux Lab (D5). `ignoredisk --only-use=sda` leaves the ZFS data disks alone. `hyperv-daemons`, static 172.16.1.3, root expired, key-only SSH drop-in `/etc/ssh/sshd_config.d/10-ozo-linux-lab.conf`, `reboot --eject`, needs a disk of at least 70 GiB. Since 2026-12-05 it has two more features:
+    - a `%pre --erroronfail` disk guard that aborts if `sda` is missing or under 146800640 sectors (70 GiB; the layout needs 71,256 MiB) (D14);
+    - dnf-automatic applying all updates daily with `reboot = never` via `dnf-automatic.timer` (D13). The header documents the GRUB line to install it.
 - All use the same LVM layout (separate `/var`, `/var/log`, `/var/log/audit`, `/tmp`, `/var/tmp`, `/home`, `/srv`, 4 GiB swap), SELinux enforcing, firewalld with SSH, chrony, `clearpart --all` and `zerombr`. **Verified**.
 - Installing the lab VM with the DC off: the installer fetches the kickstart before reading its `network` line, so the GRUB line needs `ip=172.16.1.3::172.16.1.1:255.255.255.0:::none nameserver=1.1.1.1` as well as `inst.ks=`. The empty interface field makes NetworkManager's initrd parser build a connection that isn't bound to an interface name. **Inferred** from NetworkManager source (`nmi-cmdline-reader.c`); not run.
 - An expired password also blocks SSH key logins (PAM forces the change), so the lab VM's first root login must be at the console. **Inferred** (Linny).
@@ -45,6 +56,10 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 - `ozo-almalinux-10-guest-ks.cfg` `%post` still has no `set -e`, so EPEL or dnf failures don't stop the install. **Verified** (text). Open for the human.
 - Fixed 2026-12-04 in the guest files: HTTP to HTTPS `url`, open-vm-tools to qemu-guest-agent, `--asprimary` dropped (they have EFI partitions, so GPT; **Inferred**), mismatched header comments.
 
+- **EL10 uses dnf 4, not dnf5.** AlmaLinux 10.3 ships `dnf-4.20.0` and `dnf-automatic-4.20.0`. The config is `/etc/dnf/automatic.conf`, `[commands]` `apply_updates`, `upgrade_type` and `reboot` (`never`, `when-changed` or `when-needed`). `dnf-automatic.timer` follows the config; `-download.timer` runs `--no-installupdates`. **Verified** 2026-12-05 (Linny loaded the config through the RPM's `AutomaticConfig` class).
+- **ZFS with automatic kernel updates:** a kABI-tracking zfs kmod may not load on a new minor-release kernel (10.3 → 10.4) until OpenZFS rebuilds it, so the pools don't import. No data is lost: boot the previous kernel from GRUB. Prefer the DKMS ZFS packages (they need kernel-devel and gcc). **Inferred** (Linny, 2026-12-05). Whether an OpenZFS EL10 kmod repo exists isn't verified.
+- **EL10 openssh-server** ships `40-redhat-crypto-policies.conf` and `50-redhat.conf` in `sshd_config.d`, so the lab drop-in (`10-…`) is read first. `rootpw --allow-ssh` (new in RHEL 10) makes Anaconda add its own PermitRootLogin yes drop-in, so the suite fails it. **Verified** from the RPM, 2026-12-05.
+
 ## Developed expertise
 
 - A kickstart in a public repo is a published credential set if it contains passwords, hashed or not; hashes can be cracked offline. Prefer locked accounts with `sshkey`. **Inferred** from standard practice.
@@ -52,3 +67,4 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 ## Hypotheses to test
 
 - The lab VM's OS disk (LUN 0) is always `sda` in the installer, and `reboot --eject` ejects the Hyper-V ISO. **Hypothesis**: check at the first install.
+- Anaconda's error dialog for a failed `%pre --erroronfail` shows the guard's `ozo-disk-guard:` message. **Hypothesis** (the header comments state it as fact; soften them if the install shows otherwise).

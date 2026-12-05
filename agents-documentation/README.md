@@ -34,12 +34,16 @@ Approved plans are kept in [plans/](plans/), named
 
 Related project: `OZO-Linux-Lab-Install-VMs` (planned unattended installs of the lab VMs).
 
+Sibling library: `ozo-preseed-library` (`~/Git/Orchestrator/ozo-preseed-library`), the Debian preseeds, kept at parity with this one (D15).
+
 Related repos: `ozo-virt-install` (creates guests from these kickstarts),
 `ozo-onezeroone-release` (One Zero One repository; not yet used by any kickstart).
 
 ## Project handoff rules
 
 - **`main` is live.** It's cloned to a public web server on a short interval, so a merge to `main` publishes within minutes. Treat merging as publishing, and don't rename or remove a kickstart without checking for blog posts on onezeroone.dev that link to it.
+- **Keep parity with ozo-preseed-library.** When a policy, test rule, README section or licence detail changes here, check whether the preseed library needs the same change (and the other way round). Real EL-versus-Debian differences are fine; accidental ones aren't.
+- **New lab `.cfg` files** (name or header URL starting `ozo-linux-lab-`) need an entry in `LAB_PINS` in `tests/kscheck.py`, or the suite fails them.
 
 ## Contributors
 
@@ -47,8 +51,8 @@ Agents who have worked on this project, with their role. Each handoff adds
 anyone new. Commela builds the credits in the repo's root README from this
 list, so keep it accurate and don't remove past contributors.
 
-- Claude (consultant): onboarding setup and coordination
-- Linny: Senior Server Engineer; onboarding plan, Hyper-V lab kickstart, fixes, validation and the test suite
+- Claude (consultant): onboarding setup, coordination, copyright line
+- Linny: Senior Server Engineer; onboarding plan, Hyper-V lab kickstart (automatic updates, disk guard), fixes, validation and the test suite
 - Commela: README and comment headers
 - Pshelly: PowerShell test wrapper (`tests/run-tests.ps1`)
 - Contesta: test audit and official runs

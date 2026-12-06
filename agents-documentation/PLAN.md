@@ -28,3 +28,4 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
 | Plan file | Status | Notes |
 |---|---|---|
 | `plans/ozo-kickstart-library-onboarding-plan-1.md` | Selected | Only variant; written 2026-12-04 by Linny. |
+| `plans/ozo-kickstart-library-lab-improvements-plan-1.md` | Draft | Lab kickstart improvements: the general test tooling Linny installed by hand on the AlmaLinux lab VM on 2026-12-06 (packages, EPEL tools, MariaDB on localhost, ZFS kmod with ARC cap, libvirt). Written 2026-12-06 by Linny; three open questions for the human. |

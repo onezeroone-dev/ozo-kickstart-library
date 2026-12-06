@@ -51,7 +51,11 @@ Linny has no SSH access yet. Root on the VM has no authorized key (the human, 20
    - Bring `guest.onezeroone.dev-ks.cfg` up to AlmaLinux 10 together with its blog post (D10).
    - PaulBlart reviews the guests' password-SSH first-login gap (D9).
    - `ozo-almalinux-10-guest-ks.cfg` `%post` has no `set -e`, and its sed on `automatic.conf` fails silently if it doesn't match. The AlmaLinux 9 guest installs dnf-automatic but never enables a timer. Both were left alone on 2026-12-05 by the human's decision (D13).
-4. **ozo-virt-install** (other repo): `ozo-virt-install-guest-example.conf:3` points at `/ks/almalinux-10.0-minimal.cfg`, which returns 404. It should probably be `ozo-almalinux-10-guest-ks.cfg`.
+4. **Found by ozo-virt-install's live tests (Linny, 2026-12-06):**
+   - ~~The example config pointed at a 404 kickstart.~~ Fixed in ozo-virt-install 1.1.0 (`development`): it now uses `ozo-almalinux-10-guest-ks.cfg` over HTTPS.
+   - **`ozo-almalinux-10-guest-ks.cfg` is UEFI-only, but virt-install 5.1 makes BIOS guests by default**, so a full install stops at "Installation Destination: needs a 1MiB biosboot partition". Fix here with `reqpart` (a served-file change, so the human approves), and/or an optional UEFI setting in ozo-virt-install. Then rerun ozo-virt-install's `OZO_VI_FULL_INSTALL=1` live test. The human decides.
+   - Probably (**Inferred**): the guest kickstart's `network --bootproto=dhcp --hostname=almalinux` overrides the `VM_IP` and `VM_HOSTNAME` that ozo-virt-install passes on the kernel command line.
+   - PaulBlart (2026-12-06) again flagged the guests' wheel account `user`/`password` with password SSH and a forced change at first login: whoever logs in first sets the password. Already tracked as D9 (step 3); with ozo-virt-install the guest's static IP is predictable, which raises it.
 
 ## Done but unverified
 

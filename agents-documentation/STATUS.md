@@ -25,7 +25,7 @@ Linny has no SSH access yet. Root on the VM has no authorized key (the human, 20
 
 ## Next steps
 
-1. **Verify the first real install** (Linny, over SSH as root to 172.16.1.3, once the human has added his key). The human reinstalled `OZO Linux Lab AlmaLinux` from the live kickstart on 2026-12-05. **Verified** by the consultant that day: the VM is running, the ISO was ejected (so `reboot --eject` worked, or the human removed it), and TCP 22 answers.
+1. **Verify the first real install** (Linny, over SSH as root: `ssh ozo-lab-alma10`; the lab is ready and his key works, 2026-12-05). The human reinstalled `OZO Linux Lab AlmaLinux` from the live kickstart on 2026-12-05. **Verified** by the consultant that day: the VM is running, the ISO was ejected (so `reboot --eject` worked, or the human removed it), and TCP 22 answers.
    - Ask the human for the real GRUB line they used, and correct the ISO label in the header's example (`inst.stage2=hd:LABEL=...`).
    - Check and record in KNOWLEDGE.md:
      - the `ip=` network works with the AD lab DC off;

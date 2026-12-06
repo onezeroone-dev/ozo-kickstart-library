@@ -113,3 +113,10 @@ _The copyright part is superseded by D12 (2026-12-05). The rest stands._
 - **Decision:** Keep this library at parity with ozo-preseed-library: wrapper, test-rule structure, pins by file name, disk guard, automatic updates, copyright and README structure. Differences must be deliberate (EL versus Debian). The checks guard against honest mistakes and fail closed on shell they can't follow. Adversarial bypasses are listed in README Known limits instead of being chased.
 - **Why:** Parity was requested by the human. The scope is the consultant's judgement after Contesta's third audit round (an arms race a heuristic can't win).
 - **Revisit if:** The library takes contributions from people who aren't trusted.
+
+## D16: Don't bake Linny's SSH key into the lab kickstart (2026-12-05)
+
+- **Decision:** `ozo-linux-lab-almalinux-10-vm.cfg` installs no SSH key for root. After each install, Linny's lab-VM key is added by hand (`~/Git/Orchestrator/claude/labs/ozo-linux-lab.md`, "Putting the key on a lab VM").
+- **Alternatives:** install `linny-lab-vms_ed25519.pub` for root from the kickstart, so a rebuilt VM trusts Linny from first boot (the consultant's suggestion).
+- **Why:** Decided by the human. The OZO Linux Lab is meant to be useful to other people too, and giving Linny keys is a One Zero One arrangement just for the human, the consultant and Linny.
+- **Revisit if:** the lab files gain a way to add operator-supplied keys that others can use too.

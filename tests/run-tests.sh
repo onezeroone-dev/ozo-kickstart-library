@@ -31,6 +31,9 @@
 #        the header matches it;
 #      - no script sets dnf-automatic's reboot to when-changed or
 #        when-needed;
+#      - a guest (any file that isn't a lab file) with its own partitions
+#        has "reqpart" and no fixed /boot/efi, efi or biosboot partition,
+#        so it installs on BIOS and UEFI guests alike;
 #      - for lab files only (a file name or header URL starting with
 #        ozo-linux-lab-, or a first header line naming the OZO Linux Lab):
 #        the human's values pinned by file name in LAB_PINS (a lab file with

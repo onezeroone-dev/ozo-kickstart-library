@@ -1435,6 +1435,31 @@ def check_lab_guard(handler, lines, scripts, pins, failures):
             failures.append("lab: the disk guard stops for %s (exit %d)" % (description, code))
 
 
+def check_guest_firmware(handler, failures):
+    """A guest kickstart with its own layout must work on BIOS and UEFI guests.
+
+    virt-install makes BIOS guests unless told otherwise, and a fixed
+    /boot/efi partition stops a BIOS install ("needs a 1MiB biosboot
+    partition"); a fixed biosboot partition does the same to a UEFI one. The
+    reqpart command lets the installer add whichever the firmware needs.
+    """
+    # Set custom if the file has its own layout; autopart adds the firmware partitions itself
+    custom = handler.partition.partitions or handler.logvol.lvList
+    # Determine if the layout lacks reqpart
+    if custom and not handler.reqpart.reqpart:
+        # Layout lacks reqpart; record the failure
+        failures.append("firmware: the file has its own partitions but no 'reqpart', so it installs "
+                        "on only one kind of firmware (BIOS or UEFI); add 'reqpart'")
+    # Iterate over the partitions; fail any that fixes the firmware
+    for part in handler.partition.partitions:
+        kind = (part.fstype or "").lower()
+        # Determine if the partition works on only one kind of firmware
+        if part.mountpoint in ("/boot/efi", "biosboot") or kind in ("efi", "biosboot"):
+            # Partition fixes the firmware; record the failure
+            failures.append("firmware: 'part %s' (fstype %s) works on only one kind of firmware; "
+                            "remove it and use 'reqpart'" % (part.mountpoint, part.fstype or "none"))
+
+
 def cmd_lint(version, path):
     """Run the policy and regression checks; return 1 on any failure."""
     # Control variables
@@ -1534,6 +1559,11 @@ def cmd_lint(version, path):
     # The header names the published URL, and no script turns on automatic reboots
     check_url(path, lines, failures)
     check_updates_reboot(scripts, failures)
+
+    # Determine if the file is a guest, not a lab file (whose VM firmware is pinned)
+    if not is_lab(path, lines):
+        # File is a guest; check that it installs on BIOS and UEFI alike
+        check_guest_firmware(handler, failures)
 
     # A lab VM: the SSH and update policy, and the human's requirements pinned by file name (DECISIONS.md D5)
     if is_lab(path, lines):

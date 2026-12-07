@@ -1,6 +1,6 @@
 # Status: resume here
 
-Last handoff: 2026-12-05
+Last handoff: 2026-12-07
 
 The library has three kickstarts:
 
@@ -21,7 +21,7 @@ Test command (PowerShell, repo root): `pwsh tests/run-tests.ps1` (needs WSL `Alm
 
 ## Blocker
 
-Linny has no SSH access yet. Root on the VM has no authorized key (the human, 2026-12-05). Ask the human to add one at the VMConnect console, then do step 1.
+None. (The old "no SSH access" blocker is gone: the agents' key works on both lab VMs since 2026-12-05.) Publishing the `reqpart` fix (step 4) needs the human's merge.
 
 ## Next steps
 
@@ -53,8 +53,8 @@ Linny has no SSH access yet. Root on the VM has no authorized key (the human, 20
    - `ozo-almalinux-10-guest-ks.cfg` `%post` has no `set -e`, and its sed on `automatic.conf` fails silently if it doesn't match. The AlmaLinux 9 guest installs dnf-automatic but never enables a timer. Both were left alone on 2026-12-05 by the human's decision (D13).
 4. **Found by ozo-virt-install's live tests (Linny, 2026-12-06):**
    - ~~The example config pointed at a 404 kickstart.~~ Fixed in ozo-virt-install 1.1.0 (`development`): it now uses `ozo-almalinux-10-guest-ks.cfg` over HTTPS.
-   - **`ozo-almalinux-10-guest-ks.cfg` is UEFI-only, but virt-install 5.1 makes BIOS guests by default**, so a full install stops at "Installation Destination: needs a 1MiB biosboot partition". Fix here with `reqpart` (a served-file change, so the human approves), and/or an optional UEFI setting in ozo-virt-install. Then rerun ozo-virt-install's `OZO_VI_FULL_INSTALL=1` live test. The human decides.
-   - Probably (**Inferred**): the guest kickstart's `network --bootproto=dhcp --hostname=almalinux` overrides the `VM_IP` and `VM_HOSTNAME` that ozo-virt-install passes on the kernel command line.
+   - ~~The guests were UEFI-only.~~ Fixed 2026-12-07 on `development` (D17, the human's decision): both guests use `reqpart`; the suite enforces it (self-test 160/160). Full installs of the working-tree `ozo-almalinux-10-guest-ks.cfg` passed in ozo-virt-install's live test on `ozo-lab-alma10`, BIOS (qcow2) and UEFI (loop device). **Not yet published:** merge to `main` (that publishes it) so the served file works on BIOS guests; ozo-virt-install 2.0.0's full installs depend on it, so merge this repo first. The AlmaLinux 9 guest got the same fix but wasn't installed live. Contesta's official run 2026-12-07: **Green and sound**, `pwsh tests/run-tests.ps1` exit 0, self-test 160/160, kscheck mutations 6 of 6 killed; she also ran a UEFI + qcow2 full install of the working-tree guest (ESP from `reqpart`).
+   - **Verified** 2026-12-07: the guest kickstart's `network --bootproto=dhcp --hostname=almalinux` overrides the `VM_IP` and `VM_HOSTNAME` that ozo-virt-install passes (installed guest: `almalinux`, DHCP 192.168.122.248). Whether to change that is open for the human.
    - PaulBlart (2026-12-06) again flagged the guests' wheel account `user`/`password` with password SSH and a forced change at first login: whoever logs in first sets the password. Already tracked as D9 (step 3); with ozo-virt-install the guest's static IP is predictable, which raises it.
 
 ## Done but unverified

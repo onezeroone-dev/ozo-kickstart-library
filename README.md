@@ -12,7 +12,7 @@ The files are examples and lab builds. Some are linked from posts on [the One Ze
 | `ozo-almalinux-10-guest-ks.cfg` | AlmaLinux 10 KVM guest | The same minimal guest on AlmaLinux 10, with the Extra Packages for Enterprise Linux (EPEL) repository and automatic updates. |
 | `ozo-linux-lab-almalinux-10-vm.cfg` | AlmaLinux 10 Hyper-V Generation 2 VM | The OZO Linux Lab's AlmaLinux virtual machine, with a static address, SSH by key only and automatic updates. |
 
-All three use the same disk layout: Logical Volume Manager (LVM) with separate volumes for `/home`, `/srv`, `/tmp`, `/var`, `/var/log`, `/var/log/audit` and `/var/tmp`, and 4 GiB of swap. All three run SELinux in enforcing mode and a firewall that allows SSH. Each file starts with a header that lists its hostname, network, storage and address settings.
+All three use the same disk layout: Logical Volume Manager (LVM) with separate volumes for `/home`, `/srv`, `/tmp`, `/var`, `/var/log`, `/var/log/audit` and `/var/tmp`, and 4 GiB of swap. The two KVM guest kickstarts install on BIOS and UEFI guests alike: their `reqpart` line lets the installer add the partition the firmware needs (an EFI system partition for UEFI, or a 1 MiB `biosboot` partition for BIOS). The lab VM is always UEFI (Hyper-V Generation 2), so its kickstart has a fixed `/boot/efi` partition. All three run SELinux in enforcing mode and a firewall that allows SSH. Each file starts with a header that lists its hostname, network, storage and address settings.
 
 **Warning:** every kickstart erases the disk it installs to (`clearpart --all` and `zerombr`). The lab VM kickstart stops before writing anything if `/dev/sda` is missing or smaller than 70 GiB (see [Troubleshooting](#troubleshooting)). Check which disk a kickstart will erase before you boot it. These files are provided as they are, without any warranty; see sections 11 and 12 of [the LICENSE file](LICENSE).
 
@@ -22,7 +22,7 @@ The lab VM kickstart passes the test suite but hasn't yet been used for a real i
 
 - An AlmaLinux installer for the matching release (9 or 10): an ISO image, or a network install source.
 - Network access from the installer to `https://repositories.onezeroone.dev` and `https://repo.almalinux.org`, because the files install packages from the AlmaLinux mirrors.
-- For the KVM guests: a virtual disk named `vda` of at least 22 GiB (the fixed partitions total 21,910 MiB).
+- For the KVM guests: a virtual disk named `vda` of at least 22 GiB (the fixed partitions total 21,433 MiB, plus the firmware partition `reqpart` adds), on BIOS or UEFI firmware.
 - For the lab VM: a Hyper-V Generation 2 VM with its OS disk at SCSI LUN 0 (at least 70 GiB; a missing or smaller disk stops the install with an error), Secure Boot off (or set to the `MicrosoftUEFICertificateAuthority` template), and the `OZO AD Lab NAT` virtual switch. The full list is in the file's header.
 
 ## Usage
@@ -178,10 +178,11 @@ Together, these checks mean every kickstart must meet these rules:
 - **Automatic updates.** No kickstart sets DNF Automatic's `reboot` to `when-changed` or `when-needed`. For the lab VM, `dnf-automatic` is in `%packages`, and `/etc/dnf/automatic.conf` is written exactly once, with a quoted here-document, setting `apply_updates` on, `upgrade_type = default` and `reboot = never`, with no key set twice and no `exclude` in `[base]`. A top-level, unconditional `systemctl enable dnf-automatic.timer` (or `dnf-automatic-install.timer`, or `services --enabled`) turns it on. Enabling the download-only or notify-only timer fails, as does disabling it with `services --disabled`, and so does any other command that names DNF Automatic or its configuration file.
 - **Firewall commands that work during the install.** No script runs `firewall-offline-cmd --permanent` (there is no such option), and no `%post` runs `firewall-cmd` (the firewall service isn't running yet).
 - **No duplicate settings.** There is only one `services` line, and only one `network` line without `--device`, because a later line silently replaces an earlier one.
+- **BIOS and UEFI (guests).** A kickstart that isn't a lab file and has its own partitions (rather than `autopart`) has a `reqpart` line, and no fixed `/boot/efi`, `efi` or `biosboot` partition, so it installs on BIOS and UEFI guests alike. `virt-install` makes BIOS guests unless asked for UEFI, and a fixed `/boot/efi` partition stops a BIOS install with the error "needs a 1MiB biosboot partition"; a fixed `biosboot` partition stops a UEFI install in the same way.
 
 ### The self-test
 
-When the suite tests the repository (with no folder argument), it then runs a self-test, `tests/self-test.sh`, with 154 cases. The self-test proves the checks still catch the bugs they're meant to catch: it copies the real kickstarts into a temporary folder, breaks each copy in one known way, and confirms the suite fails it with the expected message. Nothing broken is ever saved in the repository. It's skipped when you test another folder. To run it on its own, from the repository root:
+When the suite tests the repository (with no folder argument), it then runs a self-test, `tests/self-test.sh`, with 160 cases. The self-test proves the checks still catch the bugs they're meant to catch: it copies the real kickstarts into a temporary folder, breaks each copy in one known way, and confirms the suite fails it with the expected message. Nothing broken is ever saved in the repository. It's skipped when you test another folder. To run it on its own, from the repository root:
 
 ```sh
 sh tests/self-test.sh

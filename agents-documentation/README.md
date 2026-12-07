@@ -53,7 +53,7 @@ list, so keep it accurate and don't remove past contributors.
 
 - Claude (consultant): onboarding setup, coordination, copyright line
 - Linny: Senior Server Engineer; onboarding plan, Hyper-V lab kickstart (automatic updates, disk guard), fixes, validation and the test suite
-- Commela: README and comment headers
+- Commela: README and comment headers; documentation pass (2026-12-07)
 - Pshelly: PowerShell test wrapper (`tests/run-tests.ps1`)
 - Contesta: test audit and official runs
 - Lawra: licensing and disclosure review of the README

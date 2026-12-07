@@ -2,6 +2,14 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-07, later (the human's answers to the open questions; consultant's handoff)
+
+Agents: the consultant (coordination, commits, package reruns), Linny (fix, tests, live installs via ozo-virt-install), Commela (docs and comments), Contesta (audit and official run).
+
+- Done: the human's decision to fix the UEFI-only guests (D17): `reqpart` in both guest kickstarts and a new firmware check.
+- Contesta: Green and sound (160/160, kscheck mutations 6/6 killed, UEFI + qcow2 full install).
+- Nothing merged or released; open questions for the human are in STATUS.md.
+
 ## 2026-12-05 (OZO Linux Lab ready)
 
 Agents: the consultant.

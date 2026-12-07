@@ -120,3 +120,11 @@ _The copyright part is superseded by D12 (2026-12-05). The rest stands._
 - **Alternatives:** install `linny-lab-vms_ed25519.pub` for root from the kickstart, so a rebuilt VM trusts Linny from first boot (the consultant's suggestion).
 - **Why:** Decided by the human. The OZO Linux Lab is meant to be useful to other people too, and giving Linny keys is a One Zero One arrangement just for the human, the consultant and Linny.
 - **Revisit if:** the lab files gain a way to add operator-supplied keys that others can use too.
+
+## D17: Guest kickstarts install on BIOS and UEFI with `reqpart` (2026-12-07)
+
+- **Decision:** `ozo-almalinux-10-guest-ks.cfg` and `guest.onezeroone.dev-ks.cfg` replace their fixed `part /boot/efi` with `reqpart`, so the installer adds an EFI system partition on UEFI guests and a 1 MiB `biosboot` partition on BIOS guests. The suite enforces it for every non-lab kickstart with its own layout (`firmware:` checks, self-test cases f01-f05 and p19). The lab file keeps its fixed `/boot/efi`: Hyper-V Generation 2 is always UEFI.
+- **Alternatives:** A UEFI-only option in ozo-virt-install alone; a separate BIOS copy of each guest.
+- **Why:** Decided by the human on 2026-12-07 ("fix both sides"): virt-install 5.1 makes BIOS guests by default, and the UEFI-only layout stopped ozo-virt-install's full install at "needs a 1MiB biosboot partition". ozo-virt-install also gains `VM_BOOT="uefi"` (its D5). The AlmaLinux 9 guest had the same layout and got the same fix; its blog-linked file name is unchanged (D10).
+- **Note:** The library has no version numbers, so there was nothing to bump for this fix. Merging to `main` publishes it within minutes.
+- **Revisit if:** A guest needs a specific EFI partition size or mount options (`reqpart` uses the installer's defaults).

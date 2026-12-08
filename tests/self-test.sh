@@ -28,12 +28,15 @@
 #   g01-g13   the lab VM's disk guard
 #   s01-s12   the lab VM's SSH drop-in
 #   a01-a20   automatic updates (a14 is a guest; the rest are the lab VM)
-#   l01-l13   the lab VM's tooling: the clock in UTC, MariaDB on localhost
+#   l01-l35   the lab VM's tooling: the clock in UTC, MariaDB on localhost
 #             (in a server group, as the last value read, and when dnf
-#             installs it), ZFS's ARC cap (the last value read) and loading
-#             at boot, and no package installed straight from a URL
+#             installs it), ZFS's ARC cap (the last value read, at least
+#             64 MiB, not overridden on the kernel line) and loading at
+#             boot; and pinned downloads: no package from a URL, the
+#             SHA-256 check, repo_gpgcheck, no signature check turned off,
+#             and git clones only through clone_pinned
 #   f01-f05   the guests' firmware: reqpart, no fixed /boot/efi or biosboot
-#   p01-p21   copies that must pass (p02-p04 are unused)
+#   p01-p22   copies that must pass (p02-p04 are unused)
 #   d01-d03   discovery: an upper-case extension, a symbolic link, a subfolder
 # Expected messages start with "FAIL: " or name a failure only the checks
 # print, so an "ok:" line can't satisfy them.
@@ -845,6 +848,101 @@ new_case l13-lab-zfs-release-from-url "$LAB"
 # shellcheck disable=SC2016
 sub 'dnf -y install "$zfs_release"' "dnf -y install https://zfsonlinux.org/epel/zfs-release-3-0.el10.noarch.rpm"
 expect 1 "FAIL: pin: 'dnf -y install https://zfsonlinux.org/epel/zfs-release-3-0.el10.noarch.rpm' installs a package from a URL"
+# Pinned downloads must stay pinned (Contesta's mutants K19-K27, K30-K32) and the gaps from her rerun
+# (K16, K38, K39, K44, K49, K51, K52, K56, K57); the $ in these patterns is the kickstart's text
+# shellcheck disable=SC2016
+new_case l14-lab-no-hash-check "$LAB"
+# shellcheck disable=SC2016
+sub 'echo "c2527e7d20aaa64cd77f1f1ca86b34123de6b710ab38e8f6a00206918efbc992  $zfs_release" | sha256sum -c --quiet -\n' ""
+# shellcheck disable=SC2016
+expect 1 'FAIL: pin: '"'"'dnf -y install $zfs_release'"'"' installs $zfs_release without'
+new_case l15-lab-hash-check-or-true "$LAB"
+sub "sha256sum -c --quiet -\n" "sha256sum -c --quiet - || true\n"
+# shellcheck disable=SC2016
+expect 1 'FAIL: pin: '"'"'dnf -y install $zfs_release'"'"' installs $zfs_release without'
+new_case l16-lab-hash-check-other-file "$LAB"
+# shellcheck disable=SC2016
+sub '  $zfs_release" | sha256sum' '  /root/other.rpm" | sha256sum'
+# shellcheck disable=SC2016
+expect 1 'FAIL: pin: '"'"'dnf -y install $zfs_release'"'"' installs $zfs_release without'
+new_case l17-lab-clone-pinned-no-fail "$LAB"
+sub "        false\n" "        :\n"
+expect 1 "FAIL: pin: clone_pinned doesn't compare 'git rev-parse HEAD'"
+new_case l18-lab-clone-pinned-no-compare "$LAB"
+python3 -I -c '
+import re, sys
+path = sys.argv[1]
+with open(path, encoding="utf-8") as handle:
+    text = handle.read()
+new = re.sub(r"    # Determine if the tag points to a different commit\n    if .*?\n    fi\n", "", text, count=1, flags=re.S)
+if new == text:
+    sys.exit(1)
+with open(path, "w", encoding="utf-8", newline="\n") as handle:
+    handle.write(new)
+' "$CASE_FILE" || { echo "ERROR: case l18: the compare block wasn't found" >&2; exit 2; }
+expect 1 "FAIL: pin: clone_pinned doesn't compare 'git rev-parse HEAD'"
+new_case l19-lab-plain-git-clone "$LAB"
+sub "clone_pinned bats-file v0.4.0 13ad5e2ffcc360281432db3d43a306f7b3667d60\n" "git clone -q --depth 1 --branch v0.4.0 https://github.com/bats-core/bats-file.git /usr/local/lib/bats/bats-file\n"
+expect 1 "FAIL: pin: 'git clone -q --depth 1 --branch v0.4.0 https://github.com/bats-core/bats-file.git /usr/local/lib/bats/bats-file' clones outside clone_pinned"
+new_case l20-lab-clone-pinned-short-commit "$LAB"
+sub "clone_pinned bats-file v0.4.0 13ad5e2ffcc360281432db3d43a306f7b3667d60" "clone_pinned bats-file v0.4.0 13ad5e2"
+expect 1 "FAIL: pin: 'clone_pinned bats-file v0.4.0 13ad5e2' isn't a top-level"
+new_case l21-lab-no-repo-gpgcheck "$LAB"
+sub "dnf config-manager --save --setopt=zfs-kmod.repo_gpgcheck=1\n" ""
+expect 1 "FAIL: pin: zfs-kmod is enabled, but no top-level 'dnf config-manager --save --setopt=zfs-kmod.repo_gpgcheck=1'"
+new_case l22-lab-repo-gpgcheck-off "$LAB"
+sub "zfs-kmod.repo_gpgcheck=1" "zfs-kmod.repo_gpgcheck=0"
+expect 1 "FAIL: pin: 'dnf config-manager --save --setopt=zfs-kmod.repo_gpgcheck=0' turns a signature check off" "FAIL: pin: zfs-kmod is enabled, but no top-level"
+new_case l23-lab-gpgcheck-off "$LAB"
+sub "dnf -y install zfs\n" "dnf config-manager --save --setopt=zfs-kmod.gpgcheck=0\ndnf -y install zfs\n"
+expect 1 "FAIL: pin: 'dnf config-manager --save --setopt=zfs-kmod.gpgcheck=0' turns a signature check off"
+new_case l24-lab-nogpgcheck "$LAB"
+sub "dnf -y install zfs\n" "dnf -y --nogpgcheck install zfs\n"
+expect 1 "FAIL: pin: 'dnf -y --nogpgcheck install zfs' turns a signature check off"
+new_case l25-lab-localinstall-url "$LAB"
+# shellcheck disable=SC2016
+sub 'dnf -y install "$zfs_release"' "dnf -y localinstall https://zfsonlinux.org/epel/zfs-release-3-0.el10.noarch.rpm"
+expect 1 "FAIL: pin: 'dnf -y localinstall https://zfsonlinux.org/epel/zfs-release-3-0.el10.noarch.rpm' installs a package from a URL"
+new_case l26-lab-rpm-url "$LAB"
+# shellcheck disable=SC2016
+sub 'dnf -y install "$zfs_release"' "rpm -i https://zfsonlinux.org/epel/zfs-release-3-0.el10.noarch.rpm"
+expect 1 "FAIL: pin: 'rpm -i https://zfsonlinux.org/epel/zfs-release-3-0.el10.noarch.rpm' installs a package from a URL"
+new_case l27-lab-mariadb-other-series "$LAB"
+sub "[mysqld]\nbind-address=127.0.0.1" "[mariadb-99.9]\nbind-address=127.0.0.1"
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l28-lab-mariadb-loose-every-address "$LAB"
+sub "# OpenZFS from" "cat > /etc/my.cnf.d/zzz-other.cnf <<'EOF'\n[mysqld]\nloose-bind-address=0.0.0.0\nEOF\n\n# OpenZFS from"
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf" "(got '0.0.0.0')"
+new_case l29-lab-mariadb-conditional-write "$LAB"
+sub "cat > /etc/my.cnf.d/zz-ozo-linux-lab.cnf <<'EOF'" "if [ -e /nonexistent ]; then\ncat > /etc/my.cnf.d/zz-ozo-linux-lab.cnf <<'EOF'"
+sub "bind-address=127.0.0.1\nEOF\n" "bind-address=127.0.0.1\nEOF\nfi\n"
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l30-lab-zfs-conditional-arc-cap "$LAB"
+sub "cat > /etc/modprobe.d/zfs.conf <<'EOF'" "if [ -e /nonexistent ]; then\ncat > /etc/modprobe.d/zfs.conf <<'EOF'"
+sub "zfs_arc_max=2147483648\nEOF\n" "zfs_arc_max=2147483648\nEOF\nfi\n"
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf"
+new_case l31-lab-mariadb-with-arch "$LAB"
+sub "mariadb-server\n" ""
+sub "dnf -y install joe screen\n" "dnf -y install joe screen mariadb-server.x86_64\n"
+sub "bind-address=127.0.0.1\n" ""
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l32-lab-zfs-with-arch "$LAB"
+sub "dnf -y install zfs\n" "dnf -y install zfs.x86_64\n"
+sub "options zfs zfs_arc_max=2147483648\n" ""
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf"
+new_case l33-lab-zfs-dkms "$LAB"
+sub "dnf -y install zfs\n" "dnf -y install zfs-dkms\n"
+sub "options zfs zfs_arc_max=2147483648\n" ""
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf"
+new_case l34-lab-zfs-arc-below-floor "$LAB"
+sub "zfs_arc_max=2147483648" "zfs_arc_max=1"
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf" "(got '1';"
+new_case l35-lab-zfs-arc-on-kernel-line "$LAB"
+sub "# Rebuild the initramfs" "grubby --update-kernel=ALL --args=zfs.zfs_arc_max=0\n\n# Rebuild the initramfs"
+expect 1 "FAIL: zfs: the kernel command line sets zfs.zfs_arc_max=0"
+new_case p22-lab-mariadb-shipped-series "$LAB"
+sub "[mysqld]\nbind-address=127.0.0.1" "[mariadb-10.11]\nbind=127.0.0.1"
+expect 0
 new_case p21-lab-mariadb-bind-in-server-group "$LAB"
 sub "[mysqld]
 bind-address=127.0.0.1" "[server]

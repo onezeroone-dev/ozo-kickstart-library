@@ -57,3 +57,5 @@ list, so keep it accurate and don't remove past contributors.
 - Pshelly: PowerShell test wrapper (`tests/run-tests.ps1`)
 - Contesta: test audit and official runs
 - Lawra: licensing and disclosure review of the README
+- Linny (2026-12-08): lab VM test tooling (MariaDB, ZFS, libvirt, host name), pinned downloads, checker rules
+- PaulBlart: supply-chain security review of the lab kickstart (2026-12-08)

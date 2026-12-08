@@ -2,6 +2,17 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-08 (lab improvements, reviews and hardening)
+
+- Agents: consultant, Linny, Commela, Lawra, PaulBlart, Contesta
+- Commela updated the README for the lab tooling; Lawra passed it for merge
+  (GPL-2.0-only wording, D20; ZFS/CDDL sentence).
+- PaulBlart: no critical/high; Linny pinned the zfs-release RPM by hash,
+  turned on repo_gpgcheck and pinned the bats commits (D21); nested install
+  proved a wrong hash stops %post.
+- Contesta audited three times; Linny closed her gaps (171 to 200 cases).
+  Final: Green and sound, OK to merge; K65/K66 are Known limits (D22).
+
 ## 2026-12-07 (merge to main)
 
 Agents: the consultant (merge-release).

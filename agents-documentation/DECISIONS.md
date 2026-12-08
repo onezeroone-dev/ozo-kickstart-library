@@ -90,6 +90,8 @@ _The copyright part is superseded by D12 (2026-12-05). The rest stands._
 
 ## D12: Copyright line added; supersedes the copyright part of D8 (2026-12-05)
 
+_The licence-wording part is superseded by D20 (2026-12-08)._
+
 - **Decision:** The README has `Copyright (C) 2025-2026 Andy Lievertz` above the licence statement. 2025 is the year of the repo's first commit (2025-08-04). The licence wording stays "version 2 (GPL-2.0)", and there are still no SPDX or per-file headers.
 - **Why:** Decided by the human. Their D8 choice rested on a misunderstanding of how copyright relates to the GPL: the GPL is a copyright licence, granted by the copyright holder, and the line names that holder. The holder is the human's legal name, because "One Zero One" isn't a legal entity. The general rule, including year ranges, is in the Orchestrator `claude/CLAUDE.md`, "Copyright notices".
 - **Revisit if:** The project changes in a later year: extend the range.
@@ -152,3 +154,19 @@ _The copyright part is superseded by D12 (2026-12-05). The rest stands._
 - **Why:** the lab doc and SSH aliases rely on the names, so a rebuild
   should need no hand step; the packaging tools prepare for future `.deb`
   work. The kickstart already carries the RPM tools, so parity holds (D6).
+
+## D20: Licence wording "version 2 only (GPL-2.0-only)" (2026-12-08)
+
+- **Decision:** the README states "GNU General Public License, version 2 only (GPL-2.0-only)". Supersedes the wording part of D12.
+- **Why:** the global rule (Orchestrator `claude/CLAUDE.md`, "Copyright notices", recorded after D12) sets this wording for every OZO project. The licence is unchanged: under GPLv2 section 9, naming version 2 without "any later version" already meant version 2 only; `GPL-2.0` is a deprecated SPDX identifier (Lawra, 2026-12-08).
+
+## D21: Pinned downloads and stricter lab checks (2026-12-08)
+
+- **Decision:** after PaulBlart's supply-chain review (nothing critical or high), the lab kickstart downloads `zfs-release-3-0.el10` with curl, checks its SHA-256 (`c2527e7d...efbc992`) before installing (dnf 4.20 checks no signature on a URL or local install), sets `repo_gpgcheck=1` on zfs-kmod (plain-HTTP repo with signed metadata), and clones the bats helpers through `clone_pinned`, which compares the commit. No separate gpg fingerprint check: the hash pins the RPM that carries the key. The checker enforces all of it (`check_lab_pins`), reads the last value in name order for my.cnf.d and modprobe.d, counts only top-level writes, accepts versioned MariaDB groups only for `MARIADB_SERIES = "10.11"` (update when EL ships another series), and requires an ARC cap of at least 64 MiB (zfs(4)).
+- **Why:** PaulBlart's F1-F3 and Contesta's mutants; each rule has self-test cases the old checker misses. A changed upstream file now stops `%post`, and the pin must be updated (README "Pinned downloads").
+- **Revisit if:** upstream moves the zfs-release file or the bats tags.
+
+## D22: Two signature-rule gaps left as Known limits (2026-12-08)
+
+- **Decision:** `dnf install --enablerepo=zfs-kmod` isn't seen as enabling (K65), and the repo_gpgcheck rule covers only zfs-kmod, not the DKMS `zfs` repo (K66). Both are README Known limits; the README tells readers who switch to DKMS to set `zfs.repo_gpgcheck=1` themselves.
+- **Why:** neither affects the shipped file, and each checker round needed another full rerun. Consultant's call under the human's "use good judgement" (2026-12-08). Linny can close them in the next pass.

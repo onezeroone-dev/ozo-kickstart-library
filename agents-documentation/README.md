@@ -26,7 +26,7 @@ Approved plans are kept in [plans/](plans/), named
 ## Other project docs
 
 - [../README.md](../README.md): the kickstarts, usage, password policy, how to run the tests, licence and credits.
-- [../LICENSE](../LICENSE): GPL-2.0.
+- [../LICENSE](../LICENSE): GPL-2.0-only (D20).
 - [../index.html](../index.html): redirect page for the web directory.
 - The kickstarts: `guest.onezeroone.dev-ks.cfg` (AlmaLinux 9 guest),
   `ozo-almalinux-10-guest-ks.cfg` (AlmaLinux 10 guest), `ozo-linux-lab-almalinux-10-vm.cfg`

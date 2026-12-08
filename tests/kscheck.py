@@ -1123,36 +1123,95 @@ def check_updates(handler, scripts, failures):
         failures.append("updates: [base] %s keeps some packages from updating" % key)
 
 
-def heredoc_lines(scripts, pattern):
-    """Return the lines of every "cat > path <<'EOF'" whose path matches, or None if one isn't plain.
+def heredoc_files(scripts, pattern):
+    """Return [(path, lines)] for the files the "cat > path <<'EOF'" writes make, sorted by file name, or None if one isn't plain.
 
+    A later write of the same path replaces the earlier one, as ">" does.
+    The list is sorted by file name, because MariaDB's !includedir and
+    modprobe read a folder's files in that order and the last value wins.
     A write that appends, or whose delimiter isn't quoted (so the shell
     expands its text), counts as not plain, because the checks can't vouch
     for what lands in the file.
     """
-    lines = []
-    # Iterate over the matching here-document writes
-    for _command, _path, heredoc, operator in heredoc_writes(scripts, pattern):
+    files = {}
+    # Iterate over the matching here-document writes, in script order
+    for _command, path, heredoc, operator in heredoc_writes(scripts, pattern):
         # Determine if the write appends or its text is expanded
         if operator != ">" or not heredoc["quoted"]:
             return None
-        lines.extend(line.strip() for line in heredoc["body"])
-    return lines
+        files[path] = [line.strip() for line in heredoc["body"]]
+    return sorted(files.items(), key=lambda item: (os.path.basename(item[0]), item[0]))
 
 
-def installs_zfs(handler, scripts):
-    """Return True if %packages or a dnf or yum install in a script installs the zfs package."""
-    # Determine if %packages lists zfs
-    if "zfs" in handler.packages.packageList:
+def heredoc_lines(scripts, pattern):
+    """Return the lines of every "cat > path <<'EOF'" whose path matches, in reading order, or None if one isn't plain."""
+    files = heredoc_files(scripts, pattern)
+    # Determine if a write isn't plain
+    if files is None:
+        return None
+    return [line for _path, lines in files for line in lines]
+
+
+def installs_package(handler, scripts, name):
+    """Return True if %packages or a dnf or yum install in a script installs the named package."""
+    # Determine if %packages lists the package
+    if name in handler.packages.packageList:
         return True
     # Iterate over the readable scripts and their commands
     for _script, commands, _error in scripts:
         for command in commands or []:
             words = effective(command.words)
-            # Determine if the command is a dnf or yum install that names zfs
-            if base(words) in ("dnf", "yum") and "install" in words and "zfs" in words:
+            # Determine if the command is a dnf or yum install that names the package
+            if base(words) in ("dnf", "yum") and "install" in words and name in words:
                 return True
     return False
+
+
+def installs_zfs(handler, scripts):
+    """Return True if %packages or a dnf or yum install in a script installs the zfs package."""
+    return installs_package(handler, scripts, "zfs")
+
+
+# The option groups the MariaDB server reads (MariaDB's "Configuring MariaDB with Option Files"),
+# with or without a version suffix such as -11.4; [client], [mysql] and the like are for clients only
+MARIADB_SERVER_GROUP = re.compile(r"^(mysqld|server|mariadb|mariadbd)(-[0-9][0-9.]*)?$|^(client-server|galera)$")
+
+
+def mariadb_bind_address(lines):
+    """Return the bind-address the MariaDB server ends up with from option-file lines in reading order, or None."""
+    # Control variables
+    group = None
+    address = None
+    # Iterate over the lines; the last bind-address in a server group wins
+    for line in lines:
+        # Determine if the line is blank or a comment
+        if not line or line[0] in "#;":
+            continue
+        match = re.match(r"^\[(.+)\]$", line)
+        # Determine if the line starts a group
+        if match:
+            group = match.group(1).strip().lower()
+            continue
+        key, _sep, value = line.partition("=")
+        # Determine if the line sets bind-address (or bind_address) in a group the server reads
+        if group and MARIADB_SERVER_GROUP.match(group) and key.strip().replace("_", "-").lower() == "bind-address":
+            address = value.strip().strip("'\"")
+    return address
+
+
+def zfs_arc_max(lines):
+    """Return the zfs_arc_max that modprobe ends up passing from lines in reading order, or None."""
+    value = None
+    # Iterate over the "options zfs" lines; the last zfs_arc_max wins
+    for line in lines:
+        words = line.split()
+        # Determine if the line sets options for zfs
+        if words[:2] == ["options", "zfs"]:
+            for word in words[2:]:
+                # Determine if the word sets zfs_arc_max
+                if word.startswith("zfs_arc_max="):
+                    value = word.partition("=")[2]
+    return value
 
 
 def check_lab_tooling(handler, scripts, failures):
@@ -1161,22 +1220,36 @@ def check_lab_tooling(handler, scripts, failures):
     if not getattr(handler.timezone, "isUtc", False):
         failures.append("rtc: the timezone command lacks --utc, so the system reads the hardware "
                         "clock as local time (timedatectl warns; Hyper-V's RTC reads UTC)")
-    # Determine if MariaDB is installed; it must listen on localhost only
-    if "mariadb-server" in handler.packages.packageList:
+    # Determine if MariaDB is installed (by %packages or dnf); it must listen on localhost only
+    if installs_package(handler, scripts, "mariadb-server"):
         lines = heredoc_lines(scripts, r"^/etc/my\.cnf\.d/[^/]+\.cnf$")
-        # Determine if no plain configuration write sets a localhost bind-address
-        if not lines or not any(re.match(r"^bind-address\s*=\s*(127\.0\.0\.1|localhost|::1)$", line)
-                                for line in lines):
-            failures.append("mariadb: %packages has mariadb-server, but no cat > /etc/my.cnf.d/*.cnf "
-                            "<<'EOF' sets bind-address=127.0.0.1, so MariaDB would listen on every address")
+        address = mariadb_bind_address(lines or [])
+        # Determine if the plain configuration writes don't leave a localhost bind-address in a server group
+        if lines is None or address not in ("127.0.0.1", "localhost", "::1"):
+            failures.append("mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf "
+                            "<<'EOF' sets bind-address=127.0.0.1 under [mysqld], [server], [mariadb] or "
+                            "[mariadbd] as the last value read (got %r), so MariaDB would listen on every "
+                            "address" % address)
+    # Iterate over the readable scripts' dnf and yum installs; a package given as a URL is installed
+    # without a signature check (localpkg_gpgcheck is off), so it must be downloaded and its hash checked
+    for _script, commands, _error in scripts:
+        for command in commands or []:
+            words = effective(command.words)
+            # Determine if the command installs a package straight from a URL
+            if base(words) in ("dnf", "yum") and "install" in words \
+                    and any(re.match(r"^(https?|ftp)://", word) for word in words):
+                failures.append("pin: '%s' installs a package from a URL with no signature or hash check; "
+                                "download it, check its SHA-256 with sha256sum -c, then install the file"
+                                % command.text())
     # Determine if ZFS is installed; its ARC must be capped and the module loaded at boot
     if installs_zfs(handler, scripts):
         options = heredoc_lines(scripts, r"^/etc/modprobe\.d/[^/]+\.conf$")
-        # Determine if no plain modprobe.d write caps the ARC
-        if not options or not any(re.match(r"^options\s+zfs\s+(.*\s)?zfs_arc_max=[1-9][0-9]*(\s|$)", line)
-                                  for line in options):
+        arc = zfs_arc_max(options or [])
+        # Determine if the plain modprobe.d writes don't leave a non-zero ARC cap
+        if options is None or not re.match(r"^[1-9][0-9]*$", arc or ""):
             failures.append("zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf <<'EOF' sets "
-                            "'options zfs zfs_arc_max=<bytes>' (the ARC takes half of the RAM by default)")
+                            "'options zfs zfs_arc_max=<bytes>' as the last value read (got %r; the ARC "
+                            "takes half of the RAM by default)" % arc)
         modules = heredoc_lines(scripts, r"^/etc/modules-load\.d/[^/]+\.conf$")
         # Determine if no plain modules-load.d write loads zfs at boot
         if not modules or "zfs" not in modules:

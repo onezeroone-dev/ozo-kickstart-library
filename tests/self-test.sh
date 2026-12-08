@@ -28,10 +28,12 @@
 #   g01-g13   the lab VM's disk guard
 #   s01-s12   the lab VM's SSH drop-in
 #   a01-a20   automatic updates (a14 is a guest; the rest are the lab VM)
-#   l01-l08   the lab VM's tooling: the clock in UTC, MariaDB on localhost,
-#             and ZFS's ARC cap and loading at boot
+#   l01-l13   the lab VM's tooling: the clock in UTC, MariaDB on localhost
+#             (in a server group, as the last value read, and when dnf
+#             installs it), ZFS's ARC cap (the last value read) and loading
+#             at boot, and no package installed straight from a URL
 #   f01-f05   the guests' firmware: reqpart, no fixed /boot/efi or biosboot
-#   p01-p20   copies that must pass (p02-p04 are unused)
+#   p01-p21   copies that must pass (p02-p04 are unused)
 #   d01-d03   discovery: an upper-case extension, a symbolic link, a subfolder
 # Expected messages start with "FAIL: " or name a failure only the checks
 # print, so an "ok:" line can't satisfy them.
@@ -787,13 +789,13 @@ sub "timezone Etc/GMT --utc" "timezone Etc/GMT"
 expect 1 "FAIL: rtc: the timezone command lacks --utc"
 new_case l02-lab-mariadb-no-bind "$LAB"
 sub "bind-address=127.0.0.1\n" ""
-expect 1 "FAIL: mariadb: %packages has mariadb-server, but no cat > /etc/my.cnf.d/*.cnf"
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
 new_case l03-lab-mariadb-every-address "$LAB"
 sub "bind-address=127.0.0.1" "bind-address=0.0.0.0"
-expect 1 "FAIL: mariadb: %packages has mariadb-server, but no cat > /etc/my.cnf.d/*.cnf"
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
 new_case l04-lab-mariadb-unquoted-heredoc "$LAB"
 sub "cat > /etc/my.cnf.d/zz-ozo-linux-lab.cnf <<'EOF'" "cat > /etc/my.cnf.d/zz-ozo-linux-lab.cnf <<EOF"
-expect 1 "FAIL: mariadb: %packages has mariadb-server, but no cat > /etc/my.cnf.d/*.cnf"
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
 new_case l05-lab-zfs-no-arc-cap "$LAB"
 sub "options zfs zfs_arc_max=2147483648\n" ""
 expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf"
@@ -808,6 +810,46 @@ sub "dnf -y install zfs\n" "dnf -y install libzfs-extra\n"
 sub "virt-install\n%end" "virt-install\nzfs\n%end"
 sub "options zfs zfs_arc_max=2147483648\n" ""
 expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf"
+# Lab tooling gaps from Contesta's audit (M1-M3, M5) and the pinned downloads (PaulBlart F1)
+new_case l09-lab-mariadb-bind-in-client-group "$LAB"
+sub "[mysqld]
+bind-address=127.0.0.1" "[client]
+bind-address=127.0.0.1"
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l10-lab-mariadb-from-dnf "$LAB"
+sub "mariadb-server
+" ""
+sub "dnf -y install joe screen
+" "dnf -y install joe screen mariadb-server
+"
+sub "bind-address=127.0.0.1
+" ""
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l11-lab-mariadb-later-file-every-address "$LAB"
+sub "# OpenZFS from" "cat > /etc/my.cnf.d/zzz-other.cnf <<'EOF'
+[mariadb]
+bind-address=0.0.0.0
+EOF
+
+# OpenZFS from"
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf" "(got '0.0.0.0')"
+new_case l12-lab-zfs-later-file-arc-zero "$LAB"
+sub "# Load ZFS at boot" "cat > /etc/modprobe.d/zz-other.conf <<'EOF'
+options zfs zfs_arc_max=0
+EOF
+
+# Load ZFS at boot"
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf" "(got '0';"
+new_case l13-lab-zfs-release-from-url "$LAB"
+# The $ is the kickstart's text, not this shell's
+# shellcheck disable=SC2016
+sub 'dnf -y install "$zfs_release"' "dnf -y install https://zfsonlinux.org/epel/zfs-release-3-0.el10.noarch.rpm"
+expect 1 "FAIL: pin: 'dnf -y install https://zfsonlinux.org/epel/zfs-release-3-0.el10.noarch.rpm' installs a package from a URL"
+new_case p21-lab-mariadb-bind-in-server-group "$LAB"
+sub "[mysqld]
+bind-address=127.0.0.1" "[server]
+bind_address = 127.0.0.1"
+expect 0
 # Lab host name (D19): pinned like the network; a consistent change everywhere must still fail
 new_case n14-lab-hostname-everywhere "$LAB"
 suball "ozo-lab-alma10" "ozo-lab-other"

@@ -16,8 +16,9 @@
 # t01-t35); the lab VM's pinned network, disk, SSH and update settings,
 # where a consistent change everywhere must still fail, and renamed copies
 # of the lab file (n, s and a cases); the guests' firmware (f cases: reqpart,
-# no fixed /boot/efi or biosboot); copies that must pass (p cases); and
-# the discovery cases (d01-d03).
+# no fixed /boot/efi or biosboot); the lab VM's tooling (l cases: the clock
+# in UTC, MariaDB on localhost, ZFS's ARC cap and boot loading); copies that
+# must pass (p cases); and the discovery cases (d01-d03).
 # Expected messages start with "FAIL: " or name a failure only the checks
 # print, so an "ok:" line can't satisfy them.
 #
@@ -693,7 +694,7 @@ new_case a08-lab-timer-not-enabled "$LAB"
 sub "systemctl enable dnf-automatic.timer\n" ""
 expect 1 "updates: nothing enables dnf-automatic.timer"
 new_case a09-lab-services-disabled "$LAB"
-sub 'services --enabled="chronyd,sshd"' 'services --enabled="chronyd,sshd" --disabled="dnf-automatic.timer"'
+sub 'services --enabled="chronyd,sshd,' 'services --disabled="dnf-automatic.timer" --enabled="chronyd,sshd,'
 expect 1 "updates: services --disabled turns off dnf-automatic.timer"
 new_case a10-lab-exclude-kernel "$LAB"
 sub "debuglevel = 1" "debuglevel = 1\nexclude = kernel*"
@@ -726,7 +727,7 @@ new_case a20-lab-python-post-timer "$LAB"
 sub "###############################################################################\n# POST-INSTALLATION" "%post --interpreter=/usr/bin/python3\nimport subprocess\nsubprocess.run(['systemctl', 'disable', 'dnf-automatic.timer'])\n%end\n###############################################################################\n# POST-INSTALLATION"
 expect 1 "lab: %post (line"
 new_case p17-lab-services-timer "$LAB"
-sub 'services --enabled="chronyd,sshd"' 'services --enabled="chronyd,sshd,dnf-automatic.timer"'
+sub 'services --enabled="chronyd,sshd,' 'services --enabled="chronyd,sshd,dnf-automatic.timer,'
 sub "systemctl enable dnf-automatic.timer\n" ""
 expect 0 "SUMMARY: all checks passed for 1 kickstart(s)."
 new_case p12-lab-install-timer "$LAB"
@@ -764,6 +765,38 @@ with open(path, "w", encoding="utf-8", newline="\n") as handle:
     handle.writelines(lines)
 ' "$CASE_FILE" || exit 2
 [ "$CASE_SED_LOGVOLS" -gt 0 ] || { echo "ERROR: case p19: no logvol lines to remove" >&2; exit 2; }
+expect 0
+
+# Lab tooling (lab improvements plan): the clock in UTC, MariaDB on localhost, and ZFS's ARC cap and boot loading
+new_case l01-lab-rtc-local "$LAB"
+sub "timezone Etc/GMT --utc" "timezone Etc/GMT"
+expect 1 "FAIL: rtc: the timezone command lacks --utc"
+new_case l02-lab-mariadb-no-bind "$LAB"
+sub "bind-address=127.0.0.1\n" ""
+expect 1 "FAIL: mariadb: %packages has mariadb-server, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l03-lab-mariadb-every-address "$LAB"
+sub "bind-address=127.0.0.1" "bind-address=0.0.0.0"
+expect 1 "FAIL: mariadb: %packages has mariadb-server, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l04-lab-mariadb-unquoted-heredoc "$LAB"
+sub "cat > /etc/my.cnf.d/zz-ozo-linux-lab.cnf <<'EOF'" "cat > /etc/my.cnf.d/zz-ozo-linux-lab.cnf <<EOF"
+expect 1 "FAIL: mariadb: %packages has mariadb-server, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l05-lab-zfs-no-arc-cap "$LAB"
+sub "options zfs zfs_arc_max=2147483648\n" ""
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf"
+new_case l06-lab-zfs-arc-zero "$LAB"
+sub "zfs_arc_max=2147483648" "zfs_arc_max=0"
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf"
+new_case l07-lab-zfs-not-loaded-at-boot "$LAB"
+sub "before the pools are imported\nzfs\n" "before the pools are imported\n"
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modules-load.d/*.conf"
+new_case l08-lab-zfs-from-packages "$LAB"
+sub "dnf -y install zfs\n" "dnf -y install libzfs-extra\n"
+sub "virt-install\n%end" "virt-install\nzfs\n%end"
+sub "options zfs zfs_arc_max=2147483648\n" ""
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf"
+new_case p20-lab-without-mariadb "$LAB"
+sub "mariadb-server\n" ""
+sub "bind-address=127.0.0.1\n" ""
 expect 0
 
 # Print a blank line before the summary

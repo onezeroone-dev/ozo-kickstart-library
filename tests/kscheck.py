@@ -1122,6 +1122,67 @@ def check_updates(handler, scripts, failures):
         failures.append("updates: [base] %s keeps some packages from updating" % key)
 
 
+def heredoc_lines(scripts, pattern):
+    """Return the lines of every "cat > path <<'EOF'" whose path matches, or None if one isn't plain.
+
+    A write that appends, or whose delimiter isn't quoted (so the shell
+    expands its text), counts as not plain, because the checks can't vouch
+    for what lands in the file.
+    """
+    lines = []
+    # Iterate over the matching here-document writes
+    for _command, _path, heredoc, operator in heredoc_writes(scripts, pattern):
+        # Determine if the write appends or its text is expanded
+        if operator != ">" or not heredoc["quoted"]:
+            return None
+        lines.extend(line.strip() for line in heredoc["body"])
+    return lines
+
+
+def installs_zfs(handler, scripts):
+    """Return True if %packages or a dnf or yum install in a script installs the zfs package."""
+    # Determine if %packages lists zfs
+    if "zfs" in handler.packages.packageList:
+        return True
+    # Iterate over the readable scripts and their commands
+    for _script, commands, _error in scripts:
+        for command in commands or []:
+            words = effective(command.words)
+            # Determine if the command is a dnf or yum install that names zfs
+            if base(words) in ("dnf", "yum") and "install" in words and "zfs" in words:
+                return True
+    return False
+
+
+def check_lab_tooling(handler, scripts, failures):
+    """The lab VM's clock, MariaDB and ZFS settings (lab VM; lab improvements plan)."""
+    # Determine if the hardware clock is kept in local time; Hyper-V's virtual RTC reads UTC
+    if not getattr(handler.timezone, "isUtc", False):
+        failures.append("rtc: the timezone command lacks --utc, so the system reads the hardware "
+                        "clock as local time (timedatectl warns; Hyper-V's RTC reads UTC)")
+    # Determine if MariaDB is installed; it must listen on localhost only
+    if "mariadb-server" in handler.packages.packageList:
+        lines = heredoc_lines(scripts, r"^/etc/my\.cnf\.d/[^/]+\.cnf$")
+        # Determine if no plain configuration write sets a localhost bind-address
+        if not lines or not any(re.match(r"^bind-address\s*=\s*(127\.0\.0\.1|localhost|::1)$", line)
+                                for line in lines):
+            failures.append("mariadb: %packages has mariadb-server, but no cat > /etc/my.cnf.d/*.cnf "
+                            "<<'EOF' sets bind-address=127.0.0.1, so MariaDB would listen on every address")
+    # Determine if ZFS is installed; its ARC must be capped and the module loaded at boot
+    if installs_zfs(handler, scripts):
+        options = heredoc_lines(scripts, r"^/etc/modprobe\.d/[^/]+\.conf$")
+        # Determine if no plain modprobe.d write caps the ARC
+        if not options or not any(re.match(r"^options\s+zfs\s+(.*\s)?zfs_arc_max=[1-9][0-9]*(\s|$)", line)
+                                  for line in options):
+            failures.append("zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf <<'EOF' sets "
+                            "'options zfs zfs_arc_max=<bytes>' (the ARC takes half of the RAM by default)")
+        modules = heredoc_lines(scripts, r"^/etc/modules-load\.d/[^/]+\.conf$")
+        # Determine if no plain modules-load.d write loads zfs at boot
+        if not modules or "zfs" not in modules:
+            failures.append("zfs: ZFS is installed, but no cat > /etc/modules-load.d/*.conf <<'EOF' "
+                            "lists zfs, so the module loads too late for zfs-import-cache and zfs-mount")
+
+
 def check_lab_network(handler, lines, pins, failures):
     """The lab VM's static network is the human's literal values, everywhere it appears."""
     # Iterate over the header fields and the pinned values they must start with
@@ -1584,6 +1645,7 @@ def cmd_lint(version, path):
                                 "can't read it" % (describe(script), script.interp))
         check_ssh(handler, scripts, failures)
         check_updates(handler, scripts, failures)
+        check_lab_tooling(handler, scripts, failures)
 
     # Print each failure, one per line
     for failure in failures:

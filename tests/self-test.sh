@@ -10,15 +10,29 @@
 # example because the kickstart changed) stops the self-test with exit 2, so
 # a case can't pass by testing an unbroken file.
 #
-# Cases: a green baseline of the real kickstarts; a missing tool (exit 2);
-# an empty folder; a lint or extract step that fails (x03, x04); one broken
-# copy per check, including the holes found in Contesta's audits (h01-h10,
-# t01-t35); the lab VM's pinned network, host name, disk, SSH and update
-# settings, where a consistent change everywhere must still fail, and renamed
-# copies of the lab file (n, s and a cases); the guests' firmware (f cases: reqpart,
-# no fixed /boot/efi or biosboot); the lab VM's tooling (l cases: the clock
-# in UTC, MariaDB on localhost, ZFS's ARC cap and boot loading); copies that
-# must pass (p cases); and the discovery cases (d01-d03).
+# Cases, by family:
+#   baseline  a green run of the real kickstarts
+#   x01-x04   a missing tool (exit 2), an empty folder, and a lint or
+#             extract step that fails
+#   m01-m22   one broken copy per main check: the header and release,
+#             ksvalidator, ShellCheck, the password expiry, HTTPS, the
+#             AppStream repo, firewall commands and duplicate lines
+#   v01-v02   a repo line for another release
+#   c01       CRLF line endings
+#   u01       an inst.ks= that differs from the header URL
+#   h01-h10   holes found in Contesta's first audit
+#   t01-t35   holes found in her later audits (password expiry and shell)
+#   n01-n15   the lab VM's pinned network, host name and disk, where a
+#             consistent change everywhere must still fail, and renamed
+#             copies of the lab file
+#   g01-g13   the lab VM's disk guard
+#   s01-s12   the lab VM's SSH drop-in
+#   a01-a20   automatic updates (a14 is a guest; the rest are the lab VM)
+#   l01-l08   the lab VM's tooling: the clock in UTC, MariaDB on localhost,
+#             and ZFS's ARC cap and loading at boot
+#   f01-f05   the guests' firmware: reqpart, no fixed /boot/efi or biosboot
+#   p01-p20   copies that must pass (p02-p04 are unused)
+#   d01-d03   discovery: an upper-case extension, a symbolic link, a subfolder
 # Expected messages start with "FAIL: " or name a failure only the checks
 # print, so an "ok:" line can't satisfy them.
 #

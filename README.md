@@ -10,7 +10,7 @@ The files are examples and lab builds. Some are linked from posts on [the One Ze
 | --- | --- | --- |
 | `guest.onezeroone.dev-ks.cfg` | AlmaLinux 9 KVM guest | A minimal, generic virtual machine on a Linux KVM host. It stays on AlmaLinux 9 on purpose, because blog posts on onezeroone.dev link to it. |
 | `ozo-almalinux-10-guest-ks.cfg` | AlmaLinux 10 KVM guest | The same minimal guest on AlmaLinux 10, with the Extra Packages for Enterprise Linux (EPEL) repository and automatic updates. |
-| `ozo-linux-lab-almalinux-10-vm.cfg` | AlmaLinux 10 Hyper-V Generation 2 VM | The OZO Linux Lab's AlmaLinux virtual machine, with a static address, SSH by key only and automatic updates. |
+| `ozo-linux-lab-almalinux-10-vm.cfg` | AlmaLinux 10 Hyper-V Generation 2 VM | The OZO Linux Lab's AlmaLinux virtual machine, `ozo-lab-alma10`, with a static address, SSH by key only, automatic updates and the lab's test tools (see [What the lab VM installs](#what-the-lab-vm-installs)). |
 
 All three use the same disk layout: Logical Volume Manager (LVM) with separate volumes for `/home`, `/srv`, `/tmp`, `/var`, `/var/log`, `/var/log/audit` and `/var/tmp`, and 4 GiB of swap. The two KVM guest kickstarts install on BIOS and UEFI guests alike: their `reqpart` line lets the installer add the partition the firmware needs (an EFI system partition for UEFI, or a 1 MiB `biosboot` partition for BIOS). The lab VM is always UEFI (Hyper-V Generation 2), so its kickstart has a fixed `/boot/efi` partition. All three run SELinux in enforcing mode and a firewall that allows SSH. Each file starts with a header that lists its hostname, network, storage and address settings.
 
@@ -21,9 +21,9 @@ The lab VM kickstart passes the test suite but hasn't yet been used for a real i
 ## Prerequisites
 
 - An AlmaLinux installer for the matching release (9 or 10): an ISO image, or a network install source.
-- Network access from the installer to `https://repositories.onezeroone.dev` and `https://repo.almalinux.org`, because the files install packages from the AlmaLinux mirrors.
+- Network access from the installer to `https://repositories.onezeroone.dev` and `https://repo.almalinux.org`, because the files install packages from the AlmaLinux mirrors. The lab VM and the AlmaLinux 10 guest also install packages from the EPEL mirrors, and the lab VM downloads from `https://zfsonlinux.org` (OpenZFS) and `https://github.com` (the bats helper libraries).
 - For the KVM guests: a virtual disk named `vda` of at least 22 GiB (the fixed partitions total 21,433 MiB, plus the firmware partition `reqpart` adds), on BIOS or UEFI firmware.
-- For the lab VM: a Hyper-V Generation 2 VM with its OS disk at SCSI LUN 0 (at least 70 GiB; a missing or smaller disk stops the install with an error), Secure Boot off (or set to the `MicrosoftUEFICertificateAuthority` template), and the `OZO AD Lab NAT` virtual switch. The full list is in the file's header.
+- For the lab VM: a Hyper-V Generation 2 VM with its OS disk at SCSI LUN 0 (at least 70 GiB; a missing or smaller disk stops the install with an error), Secure Boot off (or set to the `MicrosoftUEFICertificateAuthority` template), and the `OZO Lab NAT` virtual switch (named `OZO AD Lab NAT` on hosts set up before 5 December 2026). The full list is in the file's header.
 
 ## Usage
 
@@ -60,6 +60,8 @@ To add them:
 
 The interface field in `ip=` (between the last two colons before `none`) is left empty on purpose, so the address applies to whatever name the Hyper-V network adapter gets. The static address means the lab's domain controller doesn't need to be running during the install.
 
+The kickstart's `network` line sets the host name `ozo-lab-alma10`, so it doesn't need to be on the GRUB line.
+
 The lab VM uses Cloudflare's public resolver (1.1.1.1) for DNS. To use another resolver, change `nameserver=` on the GRUB line and `--nameserver` in the kickstart's `network` line (in your own copy), or change it after the install with `nmcli`.
 
 ### Passwords and first login
@@ -75,13 +77,29 @@ The lab VM isn't affected: SSH accepts keys only, and its first login is at the 
 
 Don't use these files unchanged for any machine that holds private data or can be reached from the internet.
 
+### What the lab VM installs
+
+The lab VM is built for testing the OZO projects, so it installs more than a base system. The install takes several minutes longer than a minimal one.
+
+- **Host name and clock:** the host name is `ozo-lab-alma10`. The time zone is UTC, and the hardware clock is kept in UTC, because Hyper-V's virtual clock reads UTC.
+- **Test tools:** `git`, `rsync`, `tar`, `acl`, `attr`, ShellCheck, `bats`, `rdiff-backup`, `rpm-build`, `rpmdevtools`, `rpmlint`, `pykickstart` (for `ksvalidator`) and `podman`, plus `joe` and `screen`. ShellCheck, `bats`, `rdiff-backup`, `rpmlint`, `joe` and `screen` come from the Extra Packages for Enterprise Linux (EPEL) repository.
+- **bats helper libraries:** `bats-support`, `bats-assert` and `bats-file`, which EPEL 10 doesn't package. They're cloned from their pinned GitHub release tags into `/usr/local/lib/bats`, and linked from `/usr/lib/bats`, where `bats` looks for them.
+- **MariaDB:** `mariadb-server`, enabled and listening on 127.0.0.1 only (set in `/etc/my.cnf.d/zz-ozo-linux-lab.cnf`). Root logs in to MariaDB through its local socket, so it has no database password.
+- **OpenZFS:** from OpenZFS's kABI-tracking kmod repository (`zfs-kmod`), with the ARC (ZFS's memory cache) capped at 2 GiB in `/etc/modprobe.d/zfs.conf`, and the module loaded at boot from `/etc/modules-load.d/zfs.conf`.
+- **Virtual machines:** QEMU/KVM, `libvirt` and `virt-install`, with libvirt's daemons turned on, for guests nested inside the lab VM.
+
+Two notes for the lab VM's users:
+
+- **ZFS test pools on files:** run `zpool labelclear -f <file>` before you delete a file used as a pool device. Labels left behind in freed space can make `blkid` see two signatures on a volume; the volume then gets no `/dev/disk/by-uuid` link, and the next boot stops in emergency mode.
+- **Nested guests:** under KVM nested in Hyper-V, a guest hangs early in boot unless its processor has the TSC deadline timer turned off, for example with `virt-install --cpu host-passthrough,disable=tsc-deadline`. It's a setting for each guest; libvirt has no default for the whole host.
+
 ### Automatic updates
 
 The lab VM installs every update automatically, once a day, with DNF Automatic (`dnf-automatic`): all updates, not only security updates. It never restarts by itself: a new kernel takes effect the next time the VM is turned off and on, which in the lab happens often enough. The settings are in `/etc/dnf/automatic.conf` (`apply_updates = yes`, `upgrade_type = default` and `reboot = never`), and `dnf-automatic.timer` runs it daily.
 
 The AlmaLinux 10 guest also installs updates daily: it turns on `apply_updates` in the package's own `/etc/dnf/automatic.conf` and enables `dnf-automatic.timer`. The AlmaLinux 9 guest installs `dnf-automatic` but doesn't turn it on.
 
-**If you install ZFS on the lab VM later:** ZFS's kernel module must match the kernel it runs on. With OpenZFS's kABI-tracking kmod packages, a new kernel can arrive before a module built for it, most likely at a minor release (for example, AlmaLinux 10.3 to 10.4); after the next restart, the VM runs the new kernel without ZFS and the pools don't import. Install OpenZFS's DKMS packages instead, with `kernel-devel` and `gcc`, so the module is rebuilt for every new kernel. If the pools don't import after a restart onto a new kernel, no data is lost: older kernels stay installed, so choose the previous kernel in the GRUB menu (and, with kmod packages, wait for a rebuilt module). Keep a Hyper-V checkpoint to fall back on.
+**ZFS and new kernels:** ZFS's kernel module must match the kernel it runs on. The lab VM uses OpenZFS's kABI-tracking kmod packages, whose module also works with later kernels of the same minor release. The first kernel of a new minor release (for example, AlmaLinux 10.3 to 10.4) can arrive before a module built for it, and DNF Automatic installs it unattended; after the next restart, the VM runs the new kernel without ZFS and the pools don't import. No data is lost: older kernels stay installed, so choose the previous kernel in the GRUB menu and wait for a rebuilt module. To avoid the gap, switch to OpenZFS's DKMS repository (`zfs`) and install `kernel-devel`, so the module is rebuilt for every new kernel. Keep a Hyper-V checkpoint to fall back on.
 
 ### Troubleshooting
 
@@ -166,7 +184,7 @@ Together, these checks mean every kickstart must meet these rules:
 - **Header and release.** The file has a `# Version : RHELn` header line, such as `# Version : RHEL10`. It has a `url` line whose URL names a release, and that release matches the header, as does the release in every `repo` line that points at a distribution mirror. A URL that uses `$releasever` is accepted, and a third-party repository whose URL names no release (such as `pkgs.k8s.io`) is skipped. Kickstarts that install only from `cdrom` or another local source fail, because the release can't be checked.
 - **Valid kickstart and line endings.** `ksvalidator` accepts the file with no errors or deprecations, ShellCheck finds no problems in its `bash` or `sh` script sections, and lines end in LF, not CRLF (a carriage return would reach the `%post` interpreter).
 - **Shell the checks can follow.** Each script section must be one the checks' tokenizer can follow. It understands quotes, comments, here-documents, `$(...)` and compound commands such as `if`, loops, `case`, `{ }`, `( )` and functions. A section with unbalanced keywords or an unterminated quote fails with `parse: can't follow`, rather than being skipped. `eval`, `source`, `.`, `alias` and `trap` fail in any shell section of any kickstart, because the checks can't vouch for them.
-- **Pinned requirements (lab files).** A lab file's required values are listed under its file name in `LAB_PINS` in `tests/kscheck.py`. For the lab VM, they are the static address 172.16.1.3, netmask 255.255.255.0, gateway 172.16.1.1 and name server 1.1.1.1, in the header fields, in the single static `network` line and in every `ip=` and `nameserver=` on the header's boot lines; and the disk `sda`, in the header's Storage line, `ignoredisk --only-use`, `clearpart --drives`, every `--ondisk` and `bootloader --boot-drive`. A change to one of these fails even when it's made consistently everywhere in the file. A lab file is one whose file name or header URL starts with `ozo-linux-lab-`, or whose first header line names the OZO Linux Lab. A lab file with no entry in `LAB_PINS` fails, including when you test another folder, so a renamed copy can't drop the requirements; the SSH and update checks still apply to it. Other files need no entry.
+- **Pinned requirements (lab files).** A lab file's required values are listed under its file name in `LAB_PINS` in `tests/kscheck.py`. For the lab VM, they are the static address 172.16.1.3, netmask 255.255.255.0, gateway 172.16.1.1 and name server 1.1.1.1, in the header fields, in the single static `network` line and in every `ip=` and `nameserver=` on the header's boot lines; the host name `ozo-lab-alma10`, in the header's Hostname field and the `network` line's `--hostname`; and the disk `sda`, in the header's Storage line, `ignoredisk --only-use`, `clearpart --drives`, every `--ondisk` and `bootloader --boot-drive`. A change to one of these fails even when it's made consistently everywhere in the file. A lab file is one whose file name or header URL starts with `ozo-linux-lab-`, or whose first header line names the OZO Linux Lab. A lab file with no entry in `LAB_PINS` fails, including when you test another folder, so a renamed copy can't drop the requirements; the SSH and update checks still apply to it. Other files need no entry.
 - **Password expiry.** Every account that has a password (from `rootpw` or `user`) is expired with `chage -d 0 <account>`; `-d0`, `--lastday 0` and `--lastday=0` count too. That command must be at the top level: not inside an `if`, a loop or a here-document, not negated with `!`, not run in the background, and not joined to another command with `&&`, `||` or `|`. It must be in a `%post` section that runs in the installed system, is run by `bash` or `sh`, and has `--erroronfail`, and it must either be the last command or come after a top-level `set -e` (forms such as `set -x -e` and `set -euo pipefail` count), so a failed `chage` stops the install; `set -- -e` doesn't count as `set -e`. Before it, nothing turns `set -e` off (`set +e`, `set +o errexit` or `command set +e`, at any depth), and no `exit`, `return`, `logout` or `exec` ends the script. After it, in the same section and in any later `%post` section, no command changes a password or its ageing (`passwd`, `chage`, `chpasswd`, `chgpasswd`, `usermod`, `useradd`, `newusers`, `lpasswd`, `lchage`, `lusermod`, `pwconv`, `pwunconv`, `vipw` or `pwck`, including through a wrapper such as `sudo` or `chroot`), touches `/etc/shadow` or `/etc/gshadow`, or runs code the checks can't read (such as `sh`, `bash`, `eval`, `source`, `su`, `xargs`, `python` or `perl`). A later section that isn't a shell script, or can't be followed, fails.
 - **No other way to set a password.** No script sets, removes or unlocks a password with `chpasswd`, `newusers`, `passwd --stdin`, `passwd -d`, `passwd -u`, `useradd -p`, `usermod -p` or `usermod -U` (or their long forms), whether written with a full path or with the flag's value attached. Use the `user` or `rootpw` command and `chage -d 0` instead.
 - **HTTPS only.** Every `url` and `repo` source uses HTTPS.
@@ -176,13 +194,14 @@ Together, these checks mean every kickstart must meet these rules:
 - **Disk guard (lab files).** The header names the disk and its minimum size, as in `# OS disk : /dev/sda, at least 70 GiB`, and the minimum may not be smaller than the partition layout, which for the lab VM is 71,256 MiB. A `%pre --erroronfail` section, run by `sh`, reads the disk's size from `/sys/block/sda/size`; run against a simulated `/sys`, it must stop for a missing disk, a 10 GiB disk and a disk one sector under the minimum, and let a disk of the minimum size through. The guard runs in a sandbox: as the user `nobody` when the suite runs as root, with an empty environment, a minimal `PATH`, a 10-second limit and, where `unshare` works, no network. It may use only `logger`, the shell's built-ins and `cat`, `cut`, `expr`, `grep`, `head`, `sed`, `tail`, `tr` and `wc`, called by name. A command named by its path, or worked out at run time, fails without running the guard. A command the shell reports as not found fails, even if `|| true` hides its exit code 127. A guard that waits instead of exiting fails. The guard stops the install by exiting, not by waiting, because Anaconda stops on a failed `%pre --erroronfail` before it writes anything, and shows an error; the debian-installer carries on after a failed command, so the OZO Preseed Library's guard waits instead.
 - **SSH by key only (lab files).** A `%post` writes an SSH drop-in with `cat > /etc/ssh/sshd_config.d/<name>.conf <<'EOF'` (a quoted delimiter, and `>` rather than `>>`), with a name that sorts before `50-redhat.conf`, so sshd reads it first. The drop-in sets `PermitRootLogin prohibit-password` (or its old name `without-password`, or `no`), `PasswordAuthentication no` and `KbdInteractiveAuthentication no`. `ChallengeResponseAuthentication` counts as `KbdInteractiveAuthentication`, and as in sshd, the first value set wins. `Match` and `Include` fail. No other command names `/etc/ssh` or `sshd_config`, except `chmod`, `chown` or `restorecon` of the drop-in and `mkdir` of `sshd_config.d`, and `rootpw --allow-ssh` fails.
 - **Automatic updates.** No kickstart sets DNF Automatic's `reboot` to `when-changed` or `when-needed`. For the lab VM, `dnf-automatic` is in `%packages`, and `/etc/dnf/automatic.conf` is written exactly once, with a quoted here-document, setting `apply_updates` on, `upgrade_type = default` and `reboot = never`, with no key set twice and no `exclude` in `[base]`. A top-level, unconditional `systemctl enable dnf-automatic.timer` (or `dnf-automatic-install.timer`, or `services --enabled`) turns it on. Enabling the download-only or notify-only timer fails, as does disabling it with `services --disabled`, and so does any other command that names DNF Automatic or its configuration file.
+- **Lab tooling (lab files).** The `timezone` line has `--utc`, so the hardware clock is read as UTC. If `%packages` has `mariadb-server`, a `cat > /etc/my.cnf.d/<name>.cnf <<'EOF'` (a quoted delimiter, and `>` rather than `>>`) sets `bind-address` to `127.0.0.1`, `localhost` or `::1`. If the file installs ZFS (in `%packages`, or with `dnf install` or `yum install` in a script), a `cat > /etc/modprobe.d/<name>.conf <<'EOF'` sets `options zfs zfs_arc_max=` to a number above 0, and a `cat > /etc/modules-load.d/<name>.conf <<'EOF'` lists `zfs`, so the module loads in time to import the pools.
 - **Firewall commands that work during the install.** No script runs `firewall-offline-cmd --permanent` (there is no such option), and no `%post` runs `firewall-cmd` (the firewall service isn't running yet).
 - **No duplicate settings.** There is only one `services` line, and only one `network` line without `--device`, because a later line silently replaces an earlier one.
 - **BIOS and UEFI (guests).** A kickstart that isn't a lab file and has its own partitions (rather than `autopart`) has a `reqpart` line, and no fixed `/boot/efi`, `efi` or `biosboot` partition, so it installs on BIOS and UEFI guests alike. `virt-install` makes BIOS guests unless asked for UEFI, and a fixed `/boot/efi` partition stops a BIOS install with the error "needs a 1MiB biosboot partition"; a fixed `biosboot` partition stops a UEFI install in the same way.
 
 ### The self-test
 
-When the suite tests the repository (with no folder argument), it then runs a self-test, `tests/self-test.sh`, with 160 cases. The self-test proves the checks still catch the bugs they're meant to catch: it copies the real kickstarts into a temporary folder, breaks each copy in one known way, and confirms the suite fails it with the expected message. Nothing broken is ever saved in the repository. It's skipped when you test another folder. To run it on its own, from the repository root:
+When the suite tests the repository (with no folder argument), it then runs a self-test, `tests/self-test.sh`, with 171 cases. The self-test proves the checks still catch the bugs they're meant to catch: it copies the real kickstarts into a temporary folder, breaks each copy in one known way, and confirms the suite fails it with the expected message. Nothing broken is ever saved in the repository. It's skipped when you test another folder. To run it on its own, from the repository root:
 
 ```sh
 sh tests/self-test.sh
@@ -196,14 +215,15 @@ The checks are heuristics against honest mistakes. They aren't a full shell pars
 
 - paths held in variables, a `cd` followed by a relative path, or a copy into a folder (such as `cp x /etc/dnf/`);
 - functions defined and then called, such as one defined before the `chage` and called after it;
-- code run after the `chage` through `find -exec sh -c`, `awk`'s `system()`, `chroot / <<EOF` or a background job;
+- code run after the `chage` through `find -exec sh -c`, `awk`'s `system()`, `chroot / <<EOF`, or a background job started before or after the `chage`;
 - commands that end the install early inside `%post`, such as `kill` or `reboot`;
 - files installed by packages that a `%post` installs;
 - excludes set in `/etc/dnf/dnf.conf`, or SSH options set through `OPTIONS` in `/etc/sysconfig/sshd`;
 - `case` inside `$(...)`, arithmetic such as `(( a << 2 ))`, process substitution and arrays, which either fail closed or are misread;
 - the shell's rule that `set -e` is ignored inside functions and conditions;
 - variables expanded inside an unquoted here-document, which is why the checked writes must use a quoted delimiter;
-- a disk guard command whose "not found" message is hidden with `2>/dev/null`.
+- a disk guard command whose "not found" message is hidden with `2>/dev/null`;
+- a disk guard that sets its own `PATH` (`PATH=...`) or runs `command -p`, either of which can reach commands outside the sandbox's minimal `PATH`.
 
 Also:
 
@@ -214,10 +234,10 @@ Also:
 
 Copyright (C) 2025-2026 Andy Lievertz
 
-This project is licensed under the GNU General Public License, version 2 (GPL-2.0). See [the LICENSE file](LICENSE) for the full text.
+This project is licensed under the GNU General Public License, version 2 only (GPL-2.0-only). See [the LICENSE file](LICENSE) for the full text.
 
 ## Acknowledgements
 
-The maintainer wrote the original kickstarts. The 2026 revision (the OZO Linux Lab kickstart, fixes, the test suite and this documentation) was made with AI assistance: Claude, an AI model by Anthropic, used through Claude Code. Claude worked as a consultant and as the agents the consultant coordinated, each given its own instructions: Linny (server engineering: the OZO Linux Lab kickstart, fixes, validation and the test suite), Pshelly (the PowerShell test wrapper), Commela (documentation), Lawra (licensing review) and Contesta (test audit). The maintainer directed and reviewed this work and remains responsible for it.
+The maintainer wrote the original kickstarts. The 2026 revision (the OZO Linux Lab kickstart, fixes, the test suite and this documentation) was made with AI assistance: Claude, an AI model by Anthropic, used through Claude Code. Claude worked as a consultant and as the agents the consultant coordinated, each given its own instructions: Linny (server engineering: the OZO Linux Lab kickstart and its test tooling, fixes, validation and the test suite), Pshelly (the PowerShell test wrapper), Commela (documentation), Lawra (licensing review) and Contesta (test audit). The maintainer directed and reviewed this work and remains responsible for it.
 
 Please visit [One Zero One](https://onezeroone.dev) to learn more about the maintainer's other work.

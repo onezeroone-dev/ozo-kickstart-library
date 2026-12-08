@@ -2,6 +2,27 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-07, later (the human's answers to the open questions; consultant's handoff)
+
+Agents: the consultant (coordination, commits, package reruns), Linny (fix, tests, live installs via ozo-virt-install), Commela (docs and comments), Contesta (audit and official run).
+
+- Done: the human's decision to fix the UEFI-only guests (D17): `reqpart` in both guest kickstarts and a new firmware check.
+- Contesta: Green and sound (160/160, kscheck mutations 6/6 killed, UEFI + qcow2 full install).
+- Nothing merged or released; open questions for the human are in STATUS.md.
+
+## 2026-12-05 (OZO Linux Lab ready)
+
+Agents: the consultant.
+
+- Linny's lab-VM SSH key was put on both lab VMs, and the human declared the OZO Linux Lab ready. The consultant verified key login as root and that a password is refused. The first-install checks in STATUS.md are now unblocked, for Linny in another session.
+- The human decided not to bake Linny's key into the lab kickstart or preseed (see DECISIONS.md).
+
+## 2026-12-05 (later)
+
+- Agents: consultant
+- The human merged to `main` and reinstalled `OZO Linux Lab AlmaLinux` from the live kickstart. The consultant confirmed that the VM runs, the ISO was ejected and SSH answers on 172.16.1.3. Ping from the host gets no reply. Root has no SSH key yet, so the post-install checks wait for Linny's access.
+- A fresh `development` branch was created from `main` and published.
+
 ## 2026-12-05
 
 - Agents: consultant, Linny, Pshelly, Commela, Lawra, Contesta

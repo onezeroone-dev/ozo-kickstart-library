@@ -15,7 +15,8 @@
 # copy per check, including the holes found in Contesta's audits (h01-h10,
 # t01-t35); the lab VM's pinned network, disk, SSH and update settings,
 # where a consistent change everywhere must still fail, and renamed copies
-# of the lab file (n, s and a cases); copies that must pass (p cases); and
+# of the lab file (n, s and a cases); the guests' firmware (f cases: reqpart,
+# no fixed /boot/efi or biosboot); copies that must pass (p cases); and
 # the discovery cases (d01-d03).
 # Expected messages start with "FAIL: " or name a failure only the checks
 # print, so an "ok:" line can't satisfy them.
@@ -731,6 +732,39 @@ expect 0 "SUMMARY: all checks passed for 1 kickstart(s)."
 new_case p12-lab-install-timer "$LAB"
 sub "systemctl enable dnf-automatic.timer" "systemctl enable dnf-automatic-install.timer"
 expect 0 "SUMMARY: all checks passed for 1 kickstart(s)."
+
+# Guest firmware: a guest installs on BIOS and UEFI alike, through reqpart (f cases)
+new_case f01-guest10-no-reqpart "$G10"
+sub "reqpart\n" ""
+expect 1 "FAIL: firmware: the file has its own partitions but no 'reqpart'"
+new_case f02-guest9-no-reqpart "$G9"
+sub "reqpart\n" ""
+expect 1 "FAIL: firmware: the file has its own partitions but no 'reqpart'"
+new_case f03-guest10-fixed-efi "$G10"
+sub "reqpart\n" "reqpart\npart /boot/efi --fstype=\"efi\" --ondisk=vda --size=477 --fsoptions=\"umask=0077,shortname=winnt\"\n"
+expect 1 "FAIL: firmware: 'part /boot/efi' (fstype efi) works on only one kind of firmware"
+new_case f04-guest9-old-uefi-only-layout "$G9"
+sub "reqpart\n" "part /boot/efi --fstype=\"efi\" --ondisk=vda --size=477 --fsoptions=\"umask=0077,shortname=winnt\"\n"
+expect 1 "FAIL: firmware: the file has its own partitions but no 'reqpart'" "FAIL: firmware: 'part /boot/efi' (fstype efi)"
+new_case f05-guest10-fixed-biosboot "$G10"
+sub "reqpart\n" "reqpart\npart biosboot --fstype=\"biosboot\" --ondisk=vda --size=1\n"
+expect 1 "FAIL: firmware: 'part biosboot' (fstype biosboot) works on only one kind of firmware"
+new_case p19-guest10-autopart "$G10"
+sub "reqpart\n" ""
+sub 'part /boot --fstype="xfs" --ondisk=vda --size=953\n' ""
+sub 'part pv.01 --fstype="lvmpv" --ondisk=vda --size=1 --grow\n' ""
+sub 'volgroup almalinux --pesize 4096 pv.01\n' "autopart --type=lvm\n"
+CASE_SED_LOGVOLS=$(grep -c '^logvol ' "$CASE_FILE")
+python3 -I -c '
+import sys
+path = sys.argv[1]
+with open(path, encoding="utf-8") as handle:
+    lines = [l for l in handle if not l.startswith("logvol ")]
+with open(path, "w", encoding="utf-8", newline="\n") as handle:
+    handle.writelines(lines)
+' "$CASE_FILE" || exit 2
+[ "$CASE_SED_LOGVOLS" -gt 0 ] || { echo "ERROR: case p19: no logvol lines to remove" >&2; exit 2; }
+expect 0
 
 # Print a blank line before the summary
 echo

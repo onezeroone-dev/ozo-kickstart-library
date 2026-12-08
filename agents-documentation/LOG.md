@@ -2,6 +2,13 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-07 (merge to main)
+
+Agents: the consultant (merge-release).
+
+- Squash-merged PR #3 into `main` (d6ecb0c, "Guest kickstarts install on BIOS and UEFI guests (reqpart)"); no GitHub release, by the human's choice (the library is unversioned). `development` rebuilt from the new `main`.
+- The web server serves `main`; the human confirms when it has pulled it.
+
 ## 2026-12-07, later (the human's answers to the open questions; consultant's handoff)
 
 Agents: the consultant (coordination, commits, package reruns), Linny (fix, tests, live installs via ozo-virt-install), Commela (docs and comments), Contesta (audit and official run).

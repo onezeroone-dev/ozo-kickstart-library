@@ -57,6 +57,7 @@ LAB_PINS = {
         "netmask": "255.255.255.0",
         "gateway": "172.16.1.1",
         "nameserver": "1.1.1.1",
+        "hostname": "ozo-lab-alma10",
         "disk": "sda",
     },
 }
@@ -1187,7 +1188,7 @@ def check_lab_network(handler, lines, pins, failures):
     """The lab VM's static network is the human's literal values, everywhere it appears."""
     # Iterate over the header fields and the pinned values they must start with
     for field, key in (("IP", "ip"), ("GATEWAY", "gateway"), ("SUBNET MASK", "netmask"),
-                       ("NAMESERVER", "nameserver")):
+                       ("NAMESERVER", "nameserver"), ("Hostname", "hostname")):
         value = (header_field(lines, field) or "").split(" ")[0]
         # Determine if the header field differs from the pin
         if value != pins[key]:
@@ -1197,11 +1198,13 @@ def check_lab_network(handler, lines, pins, failures):
     if len(networks) != 1:
         failures.append("lab: %d network lines, expected 1" % len(networks))
     expected = {"bootproto": "static", "ip": pins["ip"], "netmask": pins["netmask"],
-                "gateway": pins["gateway"], "nameserver": pins["nameserver"]}
+                "gateway": pins["gateway"], "nameserver": pins["nameserver"],
+                "hostname": pins["hostname"]}
     # Iterate over the network lines; each must be the pinned static network
     for network in networks:
         actual = {"bootproto": network.bootProto, "ip": network.ip, "netmask": network.netmask,
-                  "gateway": network.gateway, "nameserver": network.nameserver}
+                  "gateway": network.gateway, "nameserver": network.nameserver,
+                  "hostname": network.hostname}
         # Iterate over the options; report each that differs
         for key, value in expected.items():
             if actual[key] != value:

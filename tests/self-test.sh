@@ -13,9 +13,9 @@
 # Cases: a green baseline of the real kickstarts; a missing tool (exit 2);
 # an empty folder; a lint or extract step that fails (x03, x04); one broken
 # copy per check, including the holes found in Contesta's audits (h01-h10,
-# t01-t35); the lab VM's pinned network, disk, SSH and update settings,
-# where a consistent change everywhere must still fail, and renamed copies
-# of the lab file (n, s and a cases); the guests' firmware (f cases: reqpart,
+# t01-t35); the lab VM's pinned network, host name, disk, SSH and update
+# settings, where a consistent change everywhere must still fail, and renamed
+# copies of the lab file (n, s and a cases); the guests' firmware (f cases: reqpart,
 # no fixed /boot/efi or biosboot); the lab VM's tooling (l cases: the clock
 # in UTC, MariaDB on localhost, ZFS's ARC cap and boot loading); copies that
 # must pass (p cases); and the discovery cases (d01-d03).
@@ -794,6 +794,13 @@ sub "dnf -y install zfs\n" "dnf -y install libzfs-extra\n"
 sub "virt-install\n%end" "virt-install\nzfs\n%end"
 sub "options zfs zfs_arc_max=2147483648\n" ""
 expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf"
+# Lab host name (D19): pinned like the network; a consistent change everywhere must still fail
+new_case n14-lab-hostname-everywhere "$LAB"
+suball "ozo-lab-alma10" "ozo-lab-other"
+expect 1 "lab: the header's Hostname is 'ozo-lab-other', expected 'ozo-lab-alma10'" "lab: network --hostname is 'ozo-lab-other', expected 'ozo-lab-alma10'"
+new_case n15-lab-no-hostname "$LAB"
+sub " --hostname=ozo-lab-alma10" ""
+expect 1 "lab: network --hostname is '', expected 'ozo-lab-alma10'"
 new_case p20-lab-without-mariadb "$LAB"
 sub "mariadb-server\n" ""
 sub "bind-address=127.0.0.1\n" ""

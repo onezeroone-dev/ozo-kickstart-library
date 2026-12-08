@@ -21,7 +21,7 @@ The lab VM kickstart passes the test suite but hasn't yet been used for a real i
 ## Prerequisites
 
 - An AlmaLinux installer for the matching release (9 or 10): an ISO image, or a network install source.
-- Network access from the installer to `https://repositories.onezeroone.dev` and `https://repo.almalinux.org`, because the files install packages from the AlmaLinux mirrors. The lab VM and the AlmaLinux 10 guest also install packages from the EPEL mirrors, and the lab VM downloads from `https://zfsonlinux.org` (OpenZFS) and `https://github.com` (the bats helper libraries).
+- Network access from the installer to `https://repositories.onezeroone.dev` and `https://repo.almalinux.org`, because the files install packages from the AlmaLinux mirrors. The lab VM and the AlmaLinux 10 guest also install packages from the EPEL mirrors, and the lab VM downloads from `https://zfsonlinux.org` (OpenZFS, whose `zfs-kmod` repository is served over plain HTTP) and `https://github.com` (the bats helper libraries).
 - For the KVM guests: a virtual disk named `vda` of at least 22 GiB (the fixed partitions total 21,433 MiB, plus the firmware partition `reqpart` adds), on BIOS or UEFI firmware.
 - For the lab VM: a Hyper-V Generation 2 VM with its OS disk at SCSI LUN 0 (at least 70 GiB; a missing or smaller disk stops the install with an error), Secure Boot off (or set to the `MicrosoftUEFICertificateAuthority` template), and the `OZO Lab NAT` virtual switch (named `OZO AD Lab NAT` on hosts set up before 5 December 2026). The full list is in the file's header.
 
@@ -83,15 +83,40 @@ The lab VM is built for testing the OZO projects, so it installs more than a bas
 
 - **Host name and clock:** the host name is `ozo-lab-alma10`. The time zone is UTC, and the hardware clock is kept in UTC, because Hyper-V's virtual clock reads UTC.
 - **Test tools:** `git`, `rsync`, `tar`, `acl`, `attr`, ShellCheck, `bats`, `rdiff-backup`, `rpm-build`, `rpmdevtools`, `rpmlint`, `pykickstart` (for `ksvalidator`) and `podman`, plus `joe` and `screen`. ShellCheck, `bats`, `rdiff-backup`, `rpmlint`, `joe` and `screen` come from the Extra Packages for Enterprise Linux (EPEL) repository.
-- **bats helper libraries:** `bats-support`, `bats-assert` and `bats-file`, which EPEL 10 doesn't package. They're cloned from their pinned GitHub release tags into `/usr/local/lib/bats`, and linked from `/usr/lib/bats`, where `bats` looks for them.
+- **bats helper libraries:** `bats-support`, `bats-assert` and `bats-file`, which EPEL 10 doesn't package. They're cloned from their pinned GitHub release tags into `/usr/local/lib/bats`, and linked from `/usr/lib/bats`, where `bats` looks for them. The install stops if a tag no longer points to the commit recorded in the kickstart (see [Pinned downloads](#pinned-downloads)).
 - **MariaDB:** `mariadb-server`, enabled and listening on 127.0.0.1 only (set in `/etc/my.cnf.d/zz-ozo-linux-lab.cnf`). Root logs in to MariaDB through its local socket, so it has no database password.
-- **OpenZFS:** from OpenZFS's kABI-tracking kmod repository (`zfs-kmod`), with the ARC (ZFS's memory cache) capped at 2 GiB in `/etc/modprobe.d/zfs.conf`, and the module loaded at boot from `/etc/modules-load.d/zfs.conf`.
+- **OpenZFS:** from OpenZFS's kABI-tracking kmod repository (`zfs-kmod`), with the ARC (ZFS's memory cache) capped at 2 GiB in `/etc/modprobe.d/zfs.conf`, and the module loaded at boot from `/etc/modules-load.d/zfs.conf`. The repository is set up by the `zfs-release` package (version 3-0), which the install downloads from zfsonlinux.org and installs only if its SHA-256 checksum matches the one in the kickstart (see [Pinned downloads](#pinned-downloads)). The repository is served over plain HTTP, so dnf also checks the signature of its metadata (`repo_gpgcheck=1`).
+
+  OpenZFS is licensed under the Common Development and Distribution License (CDDL), and the Linux kernel under the GNU General Public License, version 2. The two licences are generally considered incompatible within one binary, so the installed VM builds or installs the ZFS module separately. Before you share a disk image or export of an installed lab VM, check what these licences require.
 - **Virtual machines:** QEMU/KVM, `libvirt` and `virt-install`, with libvirt's daemons turned on, for guests nested inside the lab VM.
 
 Two notes for the lab VM's users:
 
 - **ZFS test pools on files:** run `zpool labelclear -f <file>` before you delete a file used as a pool device. Labels left behind in freed space can make `blkid` see two signatures on a volume; the volume then gets no `/dev/disk/by-uuid` link, and the next boot stops in emergency mode.
 - **Nested guests:** under KVM nested in Hyper-V, a guest hangs early in boot unless its processor has the TSC deadline timer turned off, for example with `virt-install --cpu host-passthrough,disable=tsc-deadline`. It's a setting for each guest; libvirt has no default for the whole host.
+
+### Pinned downloads
+
+The lab VM's `%post` downloads two kinds of file from outside the AlmaLinux and EPEL repositories, and checks each against a value recorded in the kickstart on 8 December 2026. The "Pinned downloads" paragraph in the file's header says the same.
+
+| Download | Pinned to | Where the pin is in `%post` |
+| --- | --- | --- |
+| `zfs-release-3-0.el10.noarch.rpm`, from zfsonlinux.org | Its SHA-256 checksum | The `zfs_release=`, `curl` and `sha256sum -c` lines |
+| `bats-support` v0.3.0, `bats-assert` v2.1.0 and `bats-file` v0.4.0, from GitHub | The commit each release tag pointed to | The three `clone_pinned` lines |
+
+When upstream publishes a new `zfs-release` (or removes the old one), or moves a tag to another commit, the check fails and `%post` stops, so the install stops with an error rather than install something unchecked. A bats helper's message starts with `ozo-pin:`; a `zfs-release` mismatch is reported by `sha256sum`. `%post` logs to `/root/ks-post-chroot.log`. Like the disk guard, this hasn't yet been seen on a real install.
+
+To update a pin in your own copy:
+
+1. **zfs-release:** download the new package and check it before you trust it, for example that its signing keys' fingerprints match the ones in the OpenZFS documentation. Then get its checksum with `sha256sum <file>`, and replace the file name and the checksum in `%post`. Keep the download-then-check steps: installing the package straight from its URL with `dnf install https://…` skips every check, and the tests fail it (see [What the tests check](#what-the-tests-check)).
+2. **bats helpers:** find the commit a tag points to now, for example:
+
+   ```sh
+   git ls-remote https://github.com/bats-core/bats-assert.git 'refs/tags/v2.1.0*'
+   ```
+
+   For an annotated tag, use the commit on the line that ends in `^{}`. Find out why the tag moved before you trust it, then replace the commit (or, for a new release, the tag and the commit) in that `clone_pinned` line.
+3. Update the date in the header's "Pinned downloads" paragraph and in the comments beside the pins, and run the tests.
 
 ### Automatic updates
 
@@ -148,7 +173,7 @@ Alternatively, call WSL directly from PowerShell in the repository root:
 wsl.exe -d AlmaLinux-10 -u root --cd (Get-Location).Path -- sh tests/run-tests.sh
 ```
 
-A full run, with the self-test, takes about two and a half minutes.
+A full run, with the self-test, takes about three minutes.
 
 To test the kickstarts in another folder instead, without the self-test, pass that folder as an argument. A lab file there needs its own entry in `LAB_PINS` too (see [What the tests check](#what-the-tests-check)). On an EL host, the argument is a Linux path:
 
@@ -194,14 +219,15 @@ Together, these checks mean every kickstart must meet these rules:
 - **Disk guard (lab files).** The header names the disk and its minimum size, as in `# OS disk : /dev/sda, at least 70 GiB`, and the minimum may not be smaller than the partition layout, which for the lab VM is 71,256 MiB. A `%pre --erroronfail` section, run by `sh`, reads the disk's size from `/sys/block/sda/size`; run against a simulated `/sys`, it must stop for a missing disk, a 10 GiB disk and a disk one sector under the minimum, and let a disk of the minimum size through. The guard runs in a sandbox: as the user `nobody` when the suite runs as root, with an empty environment, a minimal `PATH`, a 10-second limit and, where `unshare` works, no network. It may use only `logger`, the shell's built-ins and `cat`, `cut`, `expr`, `grep`, `head`, `sed`, `tail`, `tr` and `wc`, called by name. A command named by its path, or worked out at run time, fails without running the guard. A command the shell reports as not found fails, even if `|| true` hides its exit code 127. A guard that waits instead of exiting fails. The guard stops the install by exiting, not by waiting, because Anaconda stops on a failed `%pre --erroronfail` before it writes anything, and shows an error; the debian-installer carries on after a failed command, so the OZO Preseed Library's guard waits instead.
 - **SSH by key only (lab files).** A `%post` writes an SSH drop-in with `cat > /etc/ssh/sshd_config.d/<name>.conf <<'EOF'` (a quoted delimiter, and `>` rather than `>>`), with a name that sorts before `50-redhat.conf`, so sshd reads it first. The drop-in sets `PermitRootLogin prohibit-password` (or its old name `without-password`, or `no`), `PasswordAuthentication no` and `KbdInteractiveAuthentication no`. `ChallengeResponseAuthentication` counts as `KbdInteractiveAuthentication`, and as in sshd, the first value set wins. `Match` and `Include` fail. No other command names `/etc/ssh` or `sshd_config`, except `chmod`, `chown` or `restorecon` of the drop-in and `mkdir` of `sshd_config.d`, and `rootpw --allow-ssh` fails.
 - **Automatic updates.** No kickstart sets DNF Automatic's `reboot` to `when-changed` or `when-needed`. For the lab VM, `dnf-automatic` is in `%packages`, and `/etc/dnf/automatic.conf` is written exactly once, with a quoted here-document, setting `apply_updates` on, `upgrade_type = default` and `reboot = never`, with no key set twice and no `exclude` in `[base]`. A top-level, unconditional `systemctl enable dnf-automatic.timer` (or `dnf-automatic-install.timer`, or `services --enabled`) turns it on. Enabling the download-only or notify-only timer fails, as does disabling it with `services --disabled`, and so does any other command that names DNF Automatic or its configuration file.
-- **Lab tooling (lab files).** The `timezone` line has `--utc`, so the hardware clock is read as UTC. If `%packages` has `mariadb-server`, a `cat > /etc/my.cnf.d/<name>.cnf <<'EOF'` (a quoted delimiter, and `>` rather than `>>`) sets `bind-address` to `127.0.0.1`, `localhost` or `::1`. If the file installs ZFS (in `%packages`, or with `dnf install` or `yum install` in a script), a `cat > /etc/modprobe.d/<name>.conf <<'EOF'` sets `options zfs zfs_arc_max=` to a number above 0, and a `cat > /etc/modules-load.d/<name>.conf <<'EOF'` lists `zfs`, so the module loads in time to import the pools.
+- **Lab tooling (lab files).** The `timezone` line has `--utc`, so the hardware clock is read as UTC. If the file installs `mariadb-server` (in `%packages`, or with `dnf install` or `yum install` in a script), the `cat > /etc/my.cnf.d/<name>.cnf <<'EOF'` writes (a quoted delimiter, and `>` rather than `>>`) leave `bind-address` set to `127.0.0.1`, `localhost` or `::1`. The checks read those files as MariaDB does: in file-name order, only in the option groups the server reads (`[mysqld]`, `[server]`, `[mariadb]` and `[mariadbd]`, with or without a version suffix such as `[mariadb-11.4]`, and `[client-server]` and `[galera]`), with the last `bind-address` (or `bind_address`) winning; a setting under `[client]` doesn't count. Otherwise the message starts with `mariadb: mariadb-server is installed, but`. If the file installs ZFS (in `%packages`, or with `dnf install` or `yum install` in a script), the `cat > /etc/modprobe.d/<name>.conf <<'EOF'` writes, read in file-name order as modprobe does, leave `options zfs zfs_arc_max=` at a number above 0 as the last value, and a `cat > /etc/modules-load.d/<name>.conf <<'EOF'` lists `zfs`, so the module loads in time to import the pools. A later write to the same file replaces an earlier one, and a write to one of these folders that appends or uses an unquoted delimiter fails, because the checks can't vouch for what lands in the file.
+- **Pinned downloads (lab files).** No script runs `dnf install` or `yum install` with a URL (`http://`, `https://` or `ftp://`), because dnf doesn't check the signature of a package given that way. Download the package, check its SHA-256 with `sha256sum -c`, then install the file (see [Pinned downloads](#pinned-downloads)). The message starts with `pin:`.
 - **Firewall commands that work during the install.** No script runs `firewall-offline-cmd --permanent` (there is no such option), and no `%post` runs `firewall-cmd` (the firewall service isn't running yet).
 - **No duplicate settings.** There is only one `services` line, and only one `network` line without `--device`, because a later line silently replaces an earlier one.
 - **BIOS and UEFI (guests).** A kickstart that isn't a lab file and has its own partitions (rather than `autopart`) has a `reqpart` line, and no fixed `/boot/efi`, `efi` or `biosboot` partition, so it installs on BIOS and UEFI guests alike. `virt-install` makes BIOS guests unless asked for UEFI, and a fixed `/boot/efi` partition stops a BIOS install with the error "needs a 1MiB biosboot partition"; a fixed `biosboot` partition stops a UEFI install in the same way.
 
 ### The self-test
 
-When the suite tests the repository (with no folder argument), it then runs a self-test, `tests/self-test.sh`, with 171 cases. The self-test proves the checks still catch the bugs they're meant to catch: it copies the real kickstarts into a temporary folder, breaks each copy in one known way, and confirms the suite fails it with the expected message. Nothing broken is ever saved in the repository. It's skipped when you test another folder. To run it on its own, from the repository root:
+When the suite tests the repository (with no folder argument), it then runs a self-test, `tests/self-test.sh`, with 177 cases. The self-test proves the checks still catch the bugs they're meant to catch: it copies the real kickstarts into a temporary folder, breaks each copy in one known way, and confirms the suite fails it with the expected message. Nothing broken is ever saved in the repository. It's skipped when you test another folder. To run it on its own, from the repository root:
 
 ```sh
 sh tests/self-test.sh
@@ -223,10 +249,14 @@ The checks are heuristics against honest mistakes. They aren't a full shell pars
 - the shell's rule that `set -e` is ignored inside functions and conditions;
 - variables expanded inside an unquoted here-document, which is why the checked writes must use a quoted delimiter;
 - a disk guard command whose "not found" message is hidden with `2>/dev/null`;
-- a disk guard that sets its own `PATH` (`PATH=...`) or runs `command -p`, either of which can reach commands outside the sandbox's minimal `PATH`.
+- a disk guard that sets its own `PATH` (`PATH=...`) or runs `command -p`, either of which can reach commands outside the sandbox's minimal `PATH`;
+- files in `/etc/my.cnf.d` or `/etc/modprobe.d` written or changed by anything other than `cat > <<'EOF'`, such as `sed -i`, `cp` or `tee` (appends and unquoted here-documents still fail);
+- MariaDB settings in `/etc/my.cnf` itself, or `/etc/modprobe.d` files written outside `%post`.
 
 Also:
 
+- The checks don't verify the pins themselves: the bats helpers' commits and the `zfs-release` SHA-256 checksum are taken as written in `%post`.
+- The header's Hostname, IP, GATEWAY, SUBNET MASK and NAMESERVER fields are compared by their first word only, so a Hostname field of `ozo-lab-alma10 (lab VM)` passes.
 - The disk guard hasn't yet run on a real install, so it isn't yet confirmed that Anaconda's error dialog shows the guard's message.
 - The suite runs each disk guard in a sandbox built to catch mistakes, not to contain hostile code, so test only files you'd be willing to run.
 

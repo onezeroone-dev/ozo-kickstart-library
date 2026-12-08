@@ -124,7 +124,7 @@ The lab VM installs every update automatically, once a day, with DNF Automatic (
 
 The AlmaLinux 10 guest also installs updates daily: it turns on `apply_updates` in the package's own `/etc/dnf/automatic.conf` and enables `dnf-automatic.timer`. The AlmaLinux 9 guest installs `dnf-automatic` but doesn't turn it on.
 
-**ZFS and new kernels:** ZFS's kernel module must match the kernel it runs on. The lab VM uses OpenZFS's kABI-tracking kmod packages, whose module also works with later kernels of the same minor release. The first kernel of a new minor release (for example, AlmaLinux 10.3 to 10.4) can arrive before a module built for it, and DNF Automatic installs it unattended; after the next restart, the VM runs the new kernel without ZFS and the pools don't import. No data is lost: older kernels stay installed, so choose the previous kernel in the GRUB menu and wait for a rebuilt module. To avoid the gap, switch to OpenZFS's DKMS repository (`zfs`) and install `kernel-devel`, so the module is rebuilt for every new kernel. Keep a Hyper-V checkpoint to fall back on.
+**ZFS and new kernels:** ZFS's kernel module must match the kernel it runs on. The lab VM uses OpenZFS's kABI-tracking kmod packages, whose module also works with later kernels of the same minor release. The first kernel of a new minor release (for example, AlmaLinux 10.3 to 10.4) can arrive before a module built for it, and DNF Automatic installs it unattended; after the next restart, the VM runs the new kernel without ZFS and the pools don't import. No data is lost: older kernels stay installed, so choose the previous kernel in the GRUB menu and wait for a rebuilt module. To avoid the gap, switch to OpenZFS's DKMS repository (`zfs`) and install `kernel-devel`, so the module is rebuilt for every new kernel. If you switch, also turn on the metadata signature check for that repository yourself with `dnf config-manager --save --setopt=zfs.repo_gpgcheck=1`, as the kickstart does for `zfs-kmod`, because the tests don't check it for `zfs`. Keep a Hyper-V checkpoint to fall back on.
 
 ### Troubleshooting
 
@@ -260,7 +260,8 @@ The checks are heuristics against honest mistakes. They aren't a full shell pars
 - a disk guard that sets its own `PATH` (`PATH=...`) or runs `command -p`, either of which can reach commands outside the sandbox's minimal `PATH`;
 - files in `/etc/my.cnf.d` or `/etc/modprobe.d` written or changed by anything other than a top-level `cat > <<'EOF'`, such as `sed -i`, `cp` or `tee`, which the checks don't read (appends, unquoted here-documents and writes that aren't at the top level fail instead);
 - MariaDB settings in `/etc/my.cnf` itself, or `my.cnf.d` and `modprobe.d` files written outside the kickstart's scripts (for example by a package);
-- the `zfs-kmod` repository enabled by editing `zfs.repo` with `sed`, or by a hand-written `.repo` file, which the `repo_gpgcheck` check doesn't see as enabling it;
+- the `zfs-kmod` repository enabled by editing `zfs.repo` with `sed`, by a hand-written `.repo` file, or for one command with `dnf install --enablerepo=zfs-kmod`, none of which the `repo_gpgcheck` check sees as enabling it;
+- the DKMS repository (`zfs`), which the `repo_gpgcheck` check doesn't cover: it requires `repo_gpgcheck=1` only for `zfs-kmod`;
 - a hash check in any form other than `echo '<sha256>  <path>' | sha256sum -c`, which fails instead.
 
 Also:

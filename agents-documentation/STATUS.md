@@ -30,11 +30,11 @@ None. (The old "no SSH access" blocker is gone: the agents' key works on both la
    localhost, ZFS (kABI kmod, ARC 2 GiB, loaded at boot) and libvirt, and keeps the
    RTC in UTC; the suite has new l01-l08 and p20 cases (169/169, exit 0). A nested
    install of the committed file on `ozo-lab-alma10` passed every check in the plan
-   ("Results 2026-12-08"). Next: the consultant runs merge-release **without a
-   release**; after the merge the next lab VM reinstall gets it all. Before the
-   merge the human may want to answer the plan's open questions (bats helpers from
-   GitHub and podman are in; no host name, as before). Contesta hasn't audited the
-   new cases yet.
+   ("Results 2026-12-08"). The human answered the open questions (D19): the file
+   now also sets the host name `ozo-lab-alma10` (pinned; n14, n15; 171/171), and a
+   second nested install confirmed it. Next: the consultant runs merge-release
+   **without a release**; the next lab VM reinstall then gets it all. Contesta
+   hasn't audited the new cases yet.
 
 1. **Verify the first real install** (Linny, over SSH as root: `ssh ozo-lab-alma10`; the lab is ready and his key works, 2026-12-05). The human reinstalled `OZO Linux Lab AlmaLinux` from the live kickstart on 2026-12-05. **Verified** by the consultant that day: the VM is running, the ISO was ejected (so `reboot --eject` worked, or the human removed it), and TCP 22 answers.
    - Ask the human for the real GRUB line they used, and correct the ISO label in the header's example (`inst.stage2=hd:LABEL=...`).

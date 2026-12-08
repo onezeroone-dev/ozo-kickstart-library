@@ -36,10 +36,9 @@ restored the tooling by hand, which re-checked every step below on AlmaLinux
 - **Tests:** the suite gained the rules this plan suggested (l01-l08, p20);
   the live test is a nested install, not a reinstall of the lab VM (the
   human's instruction, 2026-12-08). Results are in "Results 2026-12-08".
-- **Open questions:** the plan was approved as written, so the bats helpers
-  are fetched from GitHub (question 1) and `podman` stays (question 3). The
-  host name (question 2) is unchanged: no host name, as before. All three
-  are easy to revert before the merge if the human prefers.
+- **Open questions:** answered by the human (D19): bats helpers from
+  GitHub and `podman` stay, and the file now sets the host name
+  `ozo-lab-alma10` (see "Results 2026-12-08, second round").
 
 ## Goal
 
@@ -317,7 +316,23 @@ suite fails a lab kickstart without `--utc` (l01).
   boot. On the lab VM after a restart, `virbr0` didn't exist until
   `virsh net-list` ran. `virt-install` triggers it, so tests aren't affected.
 
+## Results 2026-12-08, second round (D19)
+
+- **The human's answers (D19):** keep the bats helpers from GitHub and
+  podman; **set the host name** `ozo-lab-alma10`. Done with
+  `network ... --hostname=ozo-lab-alma10` and the header's `Hostname` field.
+- **Suite:** the host name is pinned in `LAB_PINS` like the network; new
+  cases n14 (a consistent change everywhere fails) and n15 (no
+  `--hostname`). `pwsh tests/run-tests.ps1` exit 0, 171/171, about 177 s.
+- **Nested install again** (the same recipe, from the committed
+  `development` file): the guest came up as `ozo-lab-alma10` in `hostname`,
+  `hostnamectl --static` and `/etc/hostname`. `/etc/hosts` doesn't list it;
+  EL resolves its own name through `nss-myhostname`, so that's expected.
+
 ## Open questions for the human
+
+All answered by the human on 2026-12-08 (D19); kept below for the record.
+
 
 1. Fetch the bats helpers from GitHub in `%post` (step 3), or leave them
    manual?

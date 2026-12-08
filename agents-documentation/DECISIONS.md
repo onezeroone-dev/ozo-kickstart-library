@@ -128,3 +128,16 @@ _The copyright part is superseded by D12 (2026-12-05). The rest stands._
 - **Why:** Decided by the human on 2026-12-07 ("fix both sides"): virt-install 5.1 makes BIOS guests by default, and the UEFI-only layout stopped ozo-virt-install's full install at "needs a 1MiB biosboot partition". ozo-virt-install also gains `VM_BOOT="uefi"` (its D5). The AlmaLinux 9 guest had the same layout and got the same fix; its blog-linked file name is unchanged (D10).
 - **Note:** The library has no version numbers, so there was nothing to bump for this fix. Merging to `main` publishes it within minutes.
 - **Revisit if:** A guest needs a specific EFI partition size or mount options (`reqpart` uses the installer's defaults).
+
+## D18: Lab improvements plan approved (2026-12-08)
+
+- **Decision (the human, 2026-12-08):** approve
+  [plans/ozo-kickstart-library-lab-improvements-plan-1.md](plans/ozo-kickstart-library-lab-improvements-plan-1.md): move the general parts of the lab
+  toolchain into `ozo-linux-lab-almalinux-10-vm.cfg`. Linny may revise the plan first, using the
+  evidence from his 2026-12-08 hand restore of the rebuilt lab VMs (the
+  human had reinstalled both from the unchanged cfg files).
+- **Still applies:** the plan's scope rule (general only; no agent or
+  personal keys, no inter-VM keys, no One Zero One repos or packages), and
+  the change reaches `main` only through merge-release without a release,
+  after a test install.
+- **Why:** the 2026-12-08 rebuild showed how much hand work a rebuild costs.

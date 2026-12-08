@@ -278,6 +278,45 @@ suite fails a lab kickstart without `--utc` (l01).
   `tools installed 2026-12-06` checkpoint instead if the reinstall isn't
   wanted.
 
+## Results 2026-12-08 (Linny)
+
+- **Suite:** `pwsh tests/run-tests.ps1` exit 0, self-test 169/169 (new
+  l01-l08, p20; a09 and p17 adjusted to the longer `services` line), about
+  175 s. ksvalidator RHEL10 passes.
+- **Live test, nested** (the human's instruction: don't reinstall the lab
+  VM): on `ozo-lab-alma10`, `virt-install --location
+  https://repo.almalinux.org/almalinux/10/BaseOS/x86_64/os/` with
+  `--cpu host-passthrough,disable=tsc-deadline`, UEFI with Secure Boot off,
+  4 GiB, 2 vCPUs, an 80 GiB OS disk and two 10 GiB data disks on
+  virtio-scsi. The kickstart was the committed `development` file served
+  from the VM over HTTP, changed only in the `network` line (192.168.122.3,
+  gateway .1; 172.16.1.x doesn't exist in the nested network) and a test
+  harness block before `%end` (a test key for root and `chage -d -1 root`, so
+  the guest could be checked over SSH; the expiry itself was verified on the
+  real VM). The install, with the `%post` downloads and ZFS, took about 11
+  minutes and rebooted on its own.
+- **Checked in the installed guest, all as planned:** every package in
+  steps 1, 2 and 5 at the 2026-12-06 versions; repos `crb`, `epel` and
+  `zfs-kmod` (`zfs` off); the three bats helpers linked under `/usr/lib/bats`
+  and a test that loads them with `bats_load_library` passes; MariaDB enabled,
+  active and listening on 127.0.0.1:3306 only; ZFS loaded at boot,
+  `zfs_arc_max` 2147483648, a file-backed pool created, destroyed and
+  label-cleared; the five libvirt sockets enabled and the `default` network
+  active and autostarted; `ksvalidator`, `rpmlint` 2.8.0, podman 6.1.4,
+  ShellCheck 0.10.0; `LocalRTC` no and the clock synchronised; SELinux
+  enforcing, firewalld ssh only, `sshd -T` key-only; the data disks blank;
+  `/root/ks-post-chroot.log` ends with `Complete!` and has no error lines.
+- **Seen in the nested test only:** with three virtio-scsi disks the OS disk
+  was `sda` during the install (the guard passed) but `sdc` after the first
+  boot. Hyper-V's SCSI LUN order hasn't shown this; the layout uses UUIDs, so
+  boot isn't affected.
+- **Not checkable nested:** Hyper-V's daemons and nested KVM on Hyper-V
+  (`virt-host-validate`); they're unchanged from the running lab VM.
+- **Pitfall:** with the modular daemons, libvirt's `default` network starts
+  only when `virtnetworkd` is first activated (any `virsh` call), not at
+  boot. On the lab VM after a restart, `virbr0` didn't exist until
+  `virsh net-list` ran. `virt-install` triggers it, so tests aren't affected.
+
 ## Open questions for the human
 
 1. Fetch the bats helpers from GitHub in `%post` (step 3), or leave them

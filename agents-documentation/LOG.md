@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-09 (merge to main)
+
+- Agents: the consultant (merge-release).
+- Added `SECURITY.md`, then squash-merged PR #4 into `main` (2bd462d, "Lab kickstart installs test tooling, MariaDB, ZFS and libvirt"); no release, by design. `development` rebuilt from the new `main`.
+- The web server hadn't pulled the new `main` yet at 01:11 MST; the human confirms.
+
 ## 2026-12-08 (lab improvements, reviews and hardening)
 
 - Agents: consultant, Linny, Commela, Lawra, PaulBlart, Contesta

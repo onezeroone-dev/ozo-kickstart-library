@@ -28,9 +28,10 @@ None.
 
 ## Next steps
 
-1. **After the 2026-12-09 merge:** the human turns on private vulnerability
-   reporting (for the new `SECURITY.md`) and confirms the web server has
-   pulled `main`. At 01:11 MST on 2026-12-09,
+1. **After the 2026-12-09 merge** (tracked as OZO Lab to-dos in the
+   Orchestrator's `claude/global-projects/ozo-lab/STATUS.md`, "Linux lab";
+   private reporting is on): the human confirms the web server has pulled
+   `main`. At 01:11 MST on 2026-12-09,
    `https://repositories.onezeroone.dev/ks/ozo-linux-lab-almalinux-10-vm.cfg`
    still served the previous `main`; compare it with `git show
    origin/main:ozo-linux-lab-almalinux-10-vm.cfg`. Then the human rebuilds `OZO Linux Lab AlmaLinux` from the live URL (or the next lab

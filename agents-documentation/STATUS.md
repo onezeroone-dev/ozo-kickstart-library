@@ -7,8 +7,8 @@ KVM guest, stays on 9 because blog posts link to it, D10),
 `ozo-almalinux-10-guest-ks.cfg` (AlmaLinux 10 KVM guest) and
 `ozo-linux-lab-almalinux-10-vm.cfg` (the OZO Linux Lab's Hyper-V VM, D5).
 
-The **lab improvements** (D18-D22) are finished on `development` and **ready
-to merge to `main` without a release**. The lab kickstart now installs the
+The **lab improvements** (D18-D22) were **merged to `main` on 2026-12-09**
+(PR #4, `2bd462d`, no release), with a new `SECURITY.md`. The lab kickstart now installs the
 test tooling, MariaDB on localhost, ZFS (kABI kmod, ARC 2 GiB) and libvirt,
 sets the host name `ozo-lab-alma10`, and pins its downloads (zfs-release by
 SHA-256, `repo_gpgcheck=1` on zfs-kmod, bats helpers by commit) after
@@ -24,13 +24,17 @@ Test command (PowerShell, repo root): `pwsh tests/run-tests.ps1` (needs WSL
 
 ## Blocker
 
-None. Merging publishes within minutes, so it waits for the human.
+None.
 
 ## Next steps
 
-1. **Ask the human:** "OK to run merge-release for ozo-kickstart-library
-   (no release)?" Merge together with ozo-preseed-library. Then the human
-   rebuilds `OZO Linux Lab AlmaLinux` from the live URL (or the next lab
+1. **After the 2026-12-09 merge** (tracked as OZO Lab to-dos in the
+   Orchestrator's `claude/global-projects/ozo-lab/STATUS.md`, "Linux lab";
+   private reporting is on): the human confirms the web server has pulled
+   `main`. At 01:11 MST on 2026-12-09,
+   `https://repositories.onezeroone.dev/ks/ozo-linux-lab-almalinux-10-vm.cfg`
+   still served the previous `main`; compare it with `git show
+   origin/main:ozo-linux-lab-almalinux-10-vm.cfg`. Then the human rebuilds `OZO Linux Lab AlmaLinux` from the live URL (or the next lab
    rebuild picks it up), and Linny checks the installed VM: tooling,
    MariaDB on 127.0.0.1 only (`ss -ltnp`), ZFS loaded with the ARC cap,
    `dnf repolist` with zfs-kmod, host name.

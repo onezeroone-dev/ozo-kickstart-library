@@ -39,7 +39,8 @@
 #        the human's values pinned by file name in LAB_PINS (a lab file with
 #        no entry fails); for ozo-linux-lab-almalinux-10-vm.cfg, the static
 #        network 172.16.1.3/24, gateway 172.16.1.1 and DNS 1.1.1.1 in the
-#        header, the network line and the header's GRUB lines; the OS on sda
+#        header, the network line and the header's GRUB lines; the host name
+#        ozo-lab-alma10 in the header and the network line; the OS on sda
 #        only; a header "OS disk : /dev/sda, at least N GiB" no smaller than
 #        the partition layout, and a %pre --erroronfail disk guard that, run
 #        under sh against a fake /sys (as nobody, with a minimal PATH, no
@@ -53,7 +54,9 @@
 #        configuration; and dnf-automatic installed, enabled with
 #        dnf-automatic.timer, and configured with apply_updates = yes,
 #        upgrade_type = default and reboot = never, and nothing else
-#        changing it.
+#        changing it; the hardware clock in UTC; and, when they're
+#        installed, MariaDB bound to localhost and ZFS with its ARC capped
+#        and its module loaded at boot.
 # Kickstarts are found by name, *.cfg in any case, including symbolic links.
 # When it tests the repo (no folder given), it then runs tests/self-test.sh,
 # which checks that the suite catches broken copies of the kickstarts.

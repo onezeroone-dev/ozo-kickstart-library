@@ -22,6 +22,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
 - [x] **M9: Parity with ozo-preseed-library** (2026-12-05): copyright line (D12), lab automatic updates (D13), lab disk guard (D14), test suite hardened (154 cases; Contesta: green and sound, fit to report at merge), README aligned (D15).
 - [ ] **M10: Test-suite follow-ups** from Contesta's final audit (STATUS.md step 2).
 - [ ] **M8: Update the AlmaLinux 9 guest to AlmaLinux 10**, together with its blog post (D10), including PaulBlart's review of guest SSH (D9).
+- [x] **M12: Lab improvements** (2026-12-08, D18-D22): test tooling, MariaDB, ZFS, libvirt, host name; pinned downloads after PaulBlart's review; checker hardened (self-test 200); Contesta Green and sound; Lawra passed. Needs the human's merge to publish. Plan: [plans/ozo-kickstart-library-lab-improvements-plan-1.md](plans/ozo-kickstart-library-lab-improvements-plan-1.md)
 - [x] **M11: BIOS and UEFI guests** (done 2026-12-07, D17: `reqpart` in both guest kickstarts, `check_guest_firmware`, self-test 160/160; Contesta Green and sound; not yet published, needs the merge)
 
 ## Plan variants

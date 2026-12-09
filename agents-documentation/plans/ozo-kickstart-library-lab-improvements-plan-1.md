@@ -1,8 +1,44 @@
 # ozo-kickstart-library: lab improvements, plan 1
 
-**Status: Draft** (Linny, 2026-12-06). Plan only: `ozo-linux-lab-almalinux-10-vm.cfg`
-is unchanged. Changing it means a merge to `main` (the file is served live),
-which the human approves.
+**Status: Implemented on `development`, live-tested in a nested guest, not
+merged** (Linny, 2026-12-08). Drafted 2026-12-06; approved by the human
+2026-12-08 (D18) and revised the same day from the hand restore (see
+"Revision 2026-12-08"). It reaches `main` only through merge-release without
+a release.
+
+## Revision 2026-12-08 (Linny)
+
+The human reinstalled the lab VM from the unchanged kickstart, and Linny
+restored the tooling by hand, which re-checked every step below on AlmaLinux
+10.3. Changes to the plan from that evidence:
+
+- **`.el10` written out** in the `zfs-release` URL instead of
+  `$(rpm --eval '%{dist}')`: it gave `.el10` again on 2026-12-08, the file is
+  EL10-only, and it keeps `%` out of the kickstart and the checker's shell
+  reader.
+- **`acl` and `attr` added** to `%packages`: added to the lab VM on
+  2026-12-07 for ozo-rdiff-backup's ACL tests (`setfacl`, `setfattr`).
+- **The bats helper loop unrolled** into three plain `git clone` lines, which
+  the checker's shell reader can follow. `git` prints "refs/tags/vX is not a
+  commit!" for these annotated tags with `--depth 1`; harmless.
+- **New step 8: the hardware clock in UTC** (`timezone Etc/GMT --utc`). The
+  "RTC in local time" item below is answered: Hyper-V's virtual RTC reads
+  UTC (Debian's `LocalRTC=no` agrees, and Alma's RTC equalled UTC), so the
+  missing `--utc` was the bug. Linny ran `timedatectl set-local-rtc 0` on the
+  VM; the kickstart now sets it at install.
+- **Header: ZFS test-pool pitfall.** On 2026-12-08 stale ZFS labels from a
+  deleted file vdev in `/var/tmp` stopped the VM's boot in emergency mode;
+  the header says to run `zpool labelclear -f <file>` first.
+- **The MariaDB file is `zz-ozo-linux-lab.cnf`**, the name used on the VM.
+- **libvirt's `default` network:** `libvirt-daemon-config-network` comes with
+  `libvirt`, and the network was active and autostarted after a plain
+  install. **Verified** 2026-12-08.
+- **Tests:** the suite gained the rules this plan suggested (l01-l08, p20);
+  the live test is a nested install, not a reinstall of the lab VM (the
+  human's instruction, 2026-12-08). Results are in "Results 2026-12-08".
+- **Open questions:** answered by the human (D19): bats helpers from
+  GitHub and `podman` stay, and the file now sets the host name
+  `ozo-lab-alma10` (see "Results 2026-12-08, second round").
 
 ## Goal
 
@@ -193,6 +229,12 @@ Update the header to list what the VM now has (test tools, MariaDB on
 localhost, ZFS kmod with the ARC cap, libvirt), the kmod caveat (step 5) and
 the nested-guest CPU caveat (step 6).
 
+### 8. Hardware clock in UTC (added 2026-12-08)
+
+`timezone Etc/GMT --utc`, so the installed system reads the RTC as UTC, as
+Hyper-V presents it (Debian's preseed already has `clock-setup/utc`). The
+suite fails a lab kickstart without `--utc` (l01).
+
 ## Not for the kickstart (manual, in the lab notes)
 
 - SSH keys of any kind, including the inter-VM root keys used for ZFS send
@@ -235,7 +277,62 @@ the nested-guest CPU caveat (step 6).
   `tools installed 2026-12-06` checkpoint instead if the reinstall isn't
   wanted.
 
+## Results 2026-12-08 (Linny)
+
+- **Suite:** `pwsh tests/run-tests.ps1` exit 0, self-test 169/169 (new
+  l01-l08, p20; a09 and p17 adjusted to the longer `services` line), about
+  175 s. ksvalidator RHEL10 passes.
+- **Live test, nested** (the human's instruction: don't reinstall the lab
+  VM): on `ozo-lab-alma10`, `virt-install --location
+  https://repo.almalinux.org/almalinux/10/BaseOS/x86_64/os/` with
+  `--cpu host-passthrough,disable=tsc-deadline`, UEFI with Secure Boot off,
+  4 GiB, 2 vCPUs, an 80 GiB OS disk and two 10 GiB data disks on
+  virtio-scsi. The kickstart was the committed `development` file served
+  from the VM over HTTP, changed only in the `network` line (192.168.122.3,
+  gateway .1; 172.16.1.x doesn't exist in the nested network) and a test
+  harness block before `%end` (a test key for root and `chage -d -1 root`, so
+  the guest could be checked over SSH; the expiry itself was verified on the
+  real VM). The install, with the `%post` downloads and ZFS, took about 11
+  minutes and rebooted on its own.
+- **Checked in the installed guest, all as planned:** every package in
+  steps 1, 2 and 5 at the 2026-12-06 versions; repos `crb`, `epel` and
+  `zfs-kmod` (`zfs` off); the three bats helpers linked under `/usr/lib/bats`
+  and a test that loads them with `bats_load_library` passes; MariaDB enabled,
+  active and listening on 127.0.0.1:3306 only; ZFS loaded at boot,
+  `zfs_arc_max` 2147483648, a file-backed pool created, destroyed and
+  label-cleared; the five libvirt sockets enabled and the `default` network
+  active and autostarted; `ksvalidator`, `rpmlint` 2.8.0, podman 6.1.4,
+  ShellCheck 0.10.0; `LocalRTC` no and the clock synchronised; SELinux
+  enforcing, firewalld ssh only, `sshd -T` key-only; the data disks blank;
+  `/root/ks-post-chroot.log` ends with `Complete!` and has no error lines.
+- **Seen in the nested test only:** with three virtio-scsi disks the OS disk
+  was `sda` during the install (the guard passed) but `sdc` after the first
+  boot. Hyper-V's SCSI LUN order hasn't shown this; the layout uses UUIDs, so
+  boot isn't affected.
+- **Not checkable nested:** Hyper-V's daemons and nested KVM on Hyper-V
+  (`virt-host-validate`); they're unchanged from the running lab VM.
+- **Pitfall:** with the modular daemons, libvirt's `default` network starts
+  only when `virtnetworkd` is first activated (any `virsh` call), not at
+  boot. On the lab VM after a restart, `virbr0` didn't exist until
+  `virsh net-list` ran. `virt-install` triggers it, so tests aren't affected.
+
+## Results 2026-12-08, second round (D19)
+
+- **The human's answers (D19):** keep the bats helpers from GitHub and
+  podman; **set the host name** `ozo-lab-alma10`. Done with
+  `network ... --hostname=ozo-lab-alma10` and the header's `Hostname` field.
+- **Suite:** the host name is pinned in `LAB_PINS` like the network; new
+  cases n14 (a consistent change everywhere fails) and n15 (no
+  `--hostname`). `pwsh tests/run-tests.ps1` exit 0, 171/171, about 177 s.
+- **Nested install again** (the same recipe, from the committed
+  `development` file): the guest came up as `ozo-lab-alma10` in `hostname`,
+  `hostnamectl --static` and `/etc/hostname`. `/etc/hosts` doesn't list it;
+  EL resolves its own name through `nss-myhostname`, so that's expected.
+
 ## Open questions for the human
+
+All answered by the human on 2026-12-08 (D19); kept below for the record.
+
 
 1. Fetch the bats helpers from GitHub in `%post` (step 3), or leave them
    manual?

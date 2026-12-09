@@ -57,6 +57,7 @@ LAB_PINS = {
         "netmask": "255.255.255.0",
         "gateway": "172.16.1.1",
         "nameserver": "1.1.1.1",
+        "hostname": "ozo-lab-alma10",
         "disk": "sda",
     },
 }
@@ -1122,11 +1123,325 @@ def check_updates(handler, scripts, failures):
         failures.append("updates: [base] %s keeps some packages from updating" % key)
 
 
+def heredoc_files(scripts, pattern):
+    """Return [(path, lines)] for the files the "cat > path <<'EOF'" writes make, sorted by file name, or None if one isn't plain.
+
+    A later write of the same path replaces the earlier one, as ">" does.
+    The list is sorted by file name, because MariaDB's !includedir and
+    modprobe read a folder's files in that order and the last value wins.
+    A write that appends, whose delimiter isn't quoted (so the shell expands
+    its text), or that isn't a plain top-level command (it's in an if, a
+    loop, a function or a list with &&, || or |, so it may not run) counts
+    as not plain, because the checks can't vouch for what lands in the file.
+    """
+    files = {}
+    # Iterate over the matching here-document writes, in script order
+    for command, path, heredoc, operator in heredoc_writes(scripts, pattern):
+        # Determine if the write appends, its text is expanded, or it may not run
+        if operator != ">" or not heredoc["quoted"] or not top_level(command):
+            return None
+        files[path] = [line.strip() for line in heredoc["body"]]
+    return sorted(files.items(), key=lambda item: (os.path.basename(item[0]), item[0]))
+
+
+def heredoc_lines(scripts, pattern):
+    """Return the lines of every "cat > path <<'EOF'" whose path matches, in reading order, or None if one isn't plain."""
+    files = heredoc_files(scripts, pattern)
+    # Determine if a write isn't plain
+    if files is None:
+        return None
+    return [line for _path, lines in files for line in lines]
+
+
+def top_level(command):
+    """Return True if the command runs unconditionally: at the top level, not negated, and not joined with &&, ||, | or &."""
+    return command.depth == 0 and not command.negated and command.before in PLAIN and command.after in PLAIN
+
+
+def package_name(word):
+    """Return a package argument without its architecture or version (zfs.x86_64 gives zfs; mariadb-server-10.11.19 gives mariadb-server)."""
+    word = re.sub(r"\.(x86_64|noarch|i686|aarch64|ppc64le|s390x|src)$", "", word)
+    return re.sub(r"-[0-9][0-9.:_-]*(-[^-]+)?$", "", word)
+
+
+# dnf and yum subcommands that install packages
+DNF_INSTALLS = ("install", "localinstall", "reinstall", "upgrade", "update", "downgrade", "install-n", "install-na", "install-nevra")
+
+
+def installs_package(handler, scripts, names):
+    """Return True if %packages or a dnf or yum install in a script installs one of the named packages (any architecture or version)."""
+    names = (names,) if isinstance(names, str) else names
+    # Determine if %packages lists one of the packages
+    if any(package_name(package) in names for package in handler.packages.packageList):
+        return True
+    # Iterate over the readable scripts and their commands
+    for _script, commands, _error in scripts:
+        for command in commands or []:
+            words = effective(command.words)
+            # Determine if the command is a dnf or yum install that names one of the packages
+            if base(words) in ("dnf", "yum") and set(words) & set(DNF_INSTALLS) \
+                    and any(package_name(word) in names for word in words):
+                return True
+    return False
+
+
+# The packages that install OpenZFS on EL: the utilities and either kind of module
+ZFS_PACKAGES = ("zfs", "zfs-dkms", "kmod-zfs")
+
+
+def installs_zfs(handler, scripts):
+    """Return True if %packages or a dnf or yum install in a script installs OpenZFS."""
+    return installs_package(handler, scripts, ZFS_PACKAGES)
+
+
+# The option groups the MariaDB server reads (MariaDB's "Configuring MariaDB with Option Files"); a
+# versioned group such as [mariadb-10.11] is read only by that series, and [client], [mysql] and the
+# like only by clients
+MARIADB_SERVER_GROUP = re.compile(r"^(mysqld|server|mariadb|mariadbd)(-([0-9][0-9.]*))?$|^(client-server|galera)$")
+# The MariaDB series AlmaLinux 10 ships (mariadb-server 10.11.19, 2026-12-08); a localhost address in another
+# series' group doesn't count, because this server never reads it
+MARIADB_SERIES = "10.11"
+LOCALHOST = ("127.0.0.1", "localhost", "::1")
+
+
+def mariadb_bind_address(lines):
+    """Return the bind-address the MariaDB server ends up with from option-file lines in reading order, or None.
+
+    An option may carry the loose- prefix, use _ for -, or be shortened to
+    an unambiguous prefix (bind=), as MariaDB allows. An address other than
+    localhost counts in any server group, so the check fails closed.
+    """
+    # Control variables
+    group = None
+    address = None
+    # Iterate over the lines; the last bind-address in a server group wins
+    for line in lines:
+        # Determine if the line is blank or a comment
+        if not line or line[0] in "#;":
+            continue
+        match = re.match(r"^\[(.+)\]$", line)
+        # Determine if the line starts a group
+        if match:
+            group = MARIADB_SERVER_GROUP.match(match.group(1).strip().lower())
+            continue
+        key, _sep, value = line.partition("=")
+        key = re.sub(r"^loose-", "", key.strip().replace("_", "-").lower())
+        value = value.strip().strip("'\"")
+        # Determine if the line sets bind-address (or a prefix of it) in a group the server reads
+        if group and key.startswith("bind") and "bind-address".startswith(key):
+            # Determine if a localhost address is in another series' group, which the server doesn't read
+            if group.group(3) and group.group(3) != MARIADB_SERIES and value in LOCALHOST:
+                continue
+            address = value
+    return address
+
+
+# OpenZFS ignores a zfs_arc_max below 64 MiB (zfs(4), OpenZFS 2.2)
+ARC_FLOOR = 67108864
+
+
+def zfs_arc_max(lines):
+    """Return the zfs_arc_max that modprobe ends up passing from lines in reading order, or None."""
+    value = None
+    # Iterate over the "options zfs" lines; the last zfs_arc_max wins
+    for line in lines:
+        words = line.split()
+        # Determine if the line sets options for zfs
+        if words[:2] == ["options", "zfs"]:
+            for word in words[2:]:
+                # Determine if the word sets zfs_arc_max
+                if word.startswith("zfs_arc_max="):
+                    value = word.partition("=")[2]
+    return value
+
+
+def arc_ok(value):
+    """Return True if a zfs_arc_max value is a whole number of bytes that OpenZFS honours (at least 64 MiB)."""
+    return bool(re.match(r"^[1-9][0-9]*$", value or "")) and int(value) >= ARC_FLOOR
+
+
+def check_lab_pins(scripts, failures):
+    """Downloads are pinned: hash-checked packages, signed repository metadata, git clones at a commit (lab VM)."""
+    # Iterate over the readable scripts and their commands
+    for _script, commands, _error in scripts:
+        # Control variables; where each downloaded file was saved, and if errexit is on
+        downloads = {}
+        errexit = False
+        commands = commands or []
+        # Iterate over the commands; check each download, install and repository change
+        for index, command in enumerate(commands):
+            words = effective(command.words)
+            name = base(words)
+            change = errexit_change(words)
+            # Determine if the command turns errexit off (at any depth) or on (at the top level)
+            if change is False or (change and command.depth == 0):
+                errexit = change
+            # Iterate over the words and here-document bodies; nothing may turn signature checks off
+            for text in command.words + [line for _o, _t, h in command.redirs if h for line in h["body"]]:
+                # Determine if the text turns a signature check off
+                if re.search(r"--no-?gpgchecks?\b|gpgcheck\s*=\s*(0|false|no|off|disabled)\b", text, re.I):
+                    failures.append("pin: '%s' turns a signature check off (gpgcheck, repo_gpgcheck or "
+                                    "--nogpgcheck)" % command.text())
+                    break
+            # Determine if the command is curl or wget; remember where it saves
+            if name in ("curl", "wget"):
+                targets = [words[i + 1] for i, w in enumerate(words[:-1]) if w in ("-o", "--output", "-O", "--output-document")]
+                targets += [t for op, t, _ in command.redirs if op in WRITES]
+                for target in targets:
+                    downloads[target] = index
+            # Determine if the command names a package URL (rpm takes one with no check, dnf one with localpkg_gpgcheck off)
+            urls = [w for w in words if re.match(r"^(https?|ftp)://", w)]
+            if (name == "rpm" and urls) or (name in ("dnf", "yum") and set(words) & set(DNF_INSTALLS) and urls):
+                failures.append("pin: '%s' installs a package from a URL with no signature or hash check; "
+                                "download it, check its SHA-256 with sha256sum -c, then install the file"
+                                % command.text())
+                continue
+            # Determine if the command installs local package files (dnf, yum or rpm)
+            installs = name in ("dnf", "yum") and set(words) & set(DNF_INSTALLS) \
+                or name == "rpm" and any(re.match(r"^-[iUF]", w) or w in ("--install", "--upgrade", "--freshen") for w in words)
+            if not installs:
+                continue
+            # Iterate over the local files it installs: a downloaded file or any .rpm path
+            for path in [w for w in words[1:] if w in downloads or (w.endswith(".rpm") and not w.startswith("-"))]:
+                # Determine if the install is checked by a top-level "echo '<sha256>  <path>' | sha256sum -c" after the download
+                checked = False
+                for j in range(downloads.get(path, -1) + 1, index):
+                    check, echo = commands[j], commands[j - 1] if j else None
+                    check_words = effective(check.words)
+                    if (base(check_words) == "sha256sum" and ("-c" in check_words or "--check" in check_words)
+                            and check.depth == 0 and not check.negated and check.before == "|" and check.after in PLAIN
+                            and echo is not None and echo.depth == 0 and echo.before in PLAIN and echo.after == "|"
+                            and effective(echo.words)[:1] == ["echo"] and len(effective(echo.words)) == 2
+                            and re.match(r"^[0-9a-f]{64} [ *]%s$" % re.escape(path), effective(echo.words)[1])):
+                        checked = True
+                # Determine if the file isn't checked, the install may not run, or errexit is off
+                if not checked or not top_level(command) or not errexit:
+                    failures.append("pin: '%s' installs %s without a top-level \"echo '<sha256>  %s' | sha256sum -c\" "
+                                    "after it's downloaded, with set -e in effect" % (command.text(), path, path))
+    # Iterate over the scripts again; a zfs-kmod repository needs repo_gpgcheck before anything is installed from it
+    for _script, commands, _error in scripts:
+        commands = commands or []
+        enabled = [i for i, c in enumerate(commands) if base(effective(c.words)) in ("dnf", "yum")
+                   and ("zfs-kmod" in effective(c.words) and set(effective(c.words)) & {"--set-enabled", "--enable"}
+                        or any(re.match(r"^--setopt=zfs-kmod\.enabled=(1|true|yes|on)$", w, re.I) for w in c.words))]
+        # Determine if the repository isn't enabled here
+        if not enabled:
+            continue
+        later_installs = [i for i, c in enumerate(commands) if i > enabled[0]
+                          and base(effective(c.words)) in ("dnf", "yum") and set(effective(c.words)) & set(DNF_INSTALLS)]
+        stop = later_installs[0] if later_installs else len(commands)
+        # Determine if no top-level command saves repo_gpgcheck=1 for zfs-kmod between enabling it and installing
+        if not any(top_level(c) and base(effective(c.words)) == "dnf"
+                   and {"config-manager", "--save", "--setopt=zfs-kmod.repo_gpgcheck=1"} <= set(effective(c.words))
+                   for c in commands[enabled[0] + 1:stop]):
+            failures.append("pin: zfs-kmod is enabled, but no top-level 'dnf config-manager --save "
+                            "--setopt=zfs-kmod.repo_gpgcheck=1' follows it before the next install, so its "
+                            "plain-HTTP metadata isn't checked")
+    # Iterate over the scripts again; every git clone goes through clone_pinned with a commit
+    for _script, commands, _error in scripts:
+        commands = commands or []
+        definitions = [i for i, c in enumerate(commands) if c.depth == 0 and c.words == ["clone_pinned", "()"]]
+        body = set()
+        # Iterate over the definitions; collect their bodies (the deeper commands that follow)
+        for start in definitions:
+            end = start + 1
+            while end < len(commands) and commands[end].depth > 0:
+                body.add(end)
+                end += 1
+        # Iterate over the commands; check each clone and each call
+        for index, command in enumerate(commands):
+            words = effective(command.words)
+            # Determine if the command is a git clone outside clone_pinned
+            if base(words) == "git" and "clone" in words and index not in body:
+                failures.append("pin: '%s' clones outside clone_pinned, so its commit isn't checked" % command.text())
+            # Determine if the command calls clone_pinned
+            if words[:1] == ["clone_pinned"] and words != ["clone_pinned", "()"]:
+                # Determine if the call may not run or doesn't pin a full commit
+                if not top_level(command) or len(words) != 4 or not re.match(r"^[0-9a-f]{40}$", words[3]):
+                    failures.append("pin: '%s' isn't a top-level 'clone_pinned <name> <tag> <40-hex commit>'"
+                                    % command.text())
+        # Determine if clone_pinned is used here but not defined once
+        if (body or any(effective(c.words)[:1] == ["clone_pinned"] for c in commands)) and len(definitions) != 1:
+            failures.append("pin: clone_pinned is defined %d times, expected once" % len(definitions))
+            continue
+        # Determine if the body compares the clone's HEAD with the commit and then fails
+        body = sorted(body)
+        good = False
+        for position, index in enumerate(body):
+            test = commands[index]
+            # Determine if the command is an if test of "$(... rev-parse HEAD)" != "$3"
+            if test.before in ("if", "elif") and effective(test.words)[:1] in (["["], ["test"], ["[["]) \
+                    and "!=" in test.words and "$3" in test.words \
+                    and any(re.search(r"\brev-parse\s+HEAD\b", w) for w in test.words):
+                # Iterate over the commands in its branch; one must fail
+                for later in body[position + 1:]:
+                    branch = commands[later]
+                    # Determine if the branch has ended
+                    if branch.depth < test.depth:
+                        break
+                    words = effective(branch.words)
+                    # Determine if the command fails: false, or exit or return with a non-zero status
+                    if branch.depth == test.depth and top_branch(branch) and (
+                            words == ["false"] or (base(words) in ("exit", "return") and len(words) == 2
+                                                   and re.match(r"^[1-9][0-9]*$", words[1]))):
+                        good = True
+        # Determine if clone_pinned exists without a HEAD comparison followed by a failing command
+        if definitions and not good:
+            failures.append("pin: clone_pinned doesn't compare 'git rev-parse HEAD' with \"$3\" in an if "
+                            "and then run a failing command (false), so a moved tag wouldn't stop %post")
+
+
+def top_branch(command):
+    """Return True if a command in an if branch runs unconditionally within it (not negated or joined with &&, ||, | or &)."""
+    return not command.negated and command.before in PLAIN + ("then", "else") and command.after in PLAIN
+
+
+def check_lab_tooling(handler, scripts, failures):
+    """The lab VM's clock, MariaDB and ZFS settings, and its pinned downloads (lab VM; lab improvements plan)."""
+    # Determine if the hardware clock is kept in local time; Hyper-V's virtual RTC reads UTC
+    if not getattr(handler.timezone, "isUtc", False):
+        failures.append("rtc: the timezone command lacks --utc, so the system reads the hardware "
+                        "clock as local time (timedatectl warns; Hyper-V's RTC reads UTC)")
+    # Determine if MariaDB is installed (by %packages or dnf); it must listen on localhost only
+    if installs_package(handler, scripts, "mariadb-server"):
+        lines = heredoc_lines(scripts, r"^/etc/my\.cnf\.d/[^/]+\.cnf$")
+        address = mariadb_bind_address(lines or [])
+        # Determine if the plain configuration writes don't leave a localhost bind-address in a server group
+        if lines is None or address not in LOCALHOST:
+            failures.append("mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf "
+                            "<<'EOF' (top-level) sets bind-address=127.0.0.1 under [mysqld], [server], [mariadb] or "
+                            "[mariadbd] as the last value read (got %r), so MariaDB would listen on every "
+                            "address" % address)
+    check_lab_pins(scripts, failures)
+    # Determine if ZFS is installed; its ARC must be capped and the module loaded at boot
+    if installs_zfs(handler, scripts):
+        options = heredoc_lines(scripts, r"^/etc/modprobe\.d/[^/]+\.conf$")
+        arc = zfs_arc_max(options or [])
+        # Determine if the plain modprobe.d writes don't leave an ARC cap OpenZFS honours
+        if options is None or not arc_ok(arc):
+            failures.append("zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf <<'EOF' sets "
+                            "'options zfs zfs_arc_max=<bytes>' (at least 64 MiB) as the last value read (got "
+                            "%r; the ARC takes half of the RAM by default)" % arc)
+        modules = heredoc_lines(scripts, r"^/etc/modules-load\.d/[^/]+\.conf$")
+        # Determine if no plain modules-load.d write loads zfs at boot
+        if not modules or "zfs" not in modules:
+            failures.append("zfs: ZFS is installed, but no cat > /etc/modules-load.d/*.conf <<'EOF' "
+                            "lists zfs, so the module loads too late for zfs-import-cache and zfs-mount")
+    # The kernel command line overrides modprobe.d; iterate over the bootloader line and the script words
+    texts = [getattr(handler.bootloader, "appendLine", "") or ""]
+    texts += [w for _s, commands, _e in scripts for c in commands or [] for w in c.words]
+    for value in [m for text in texts for m in re.findall(r"\bzfs\.zfs_arc_max=(\S*)", text)]:
+        # Determine if the kernel command line sets an ARC cap OpenZFS doesn't honour
+        if not arc_ok(value):
+            failures.append("zfs: the kernel command line sets zfs.zfs_arc_max=%s, which overrides "
+                            "modprobe.d and isn't a cap of at least 64 MiB" % value)
+
+
 def check_lab_network(handler, lines, pins, failures):
     """The lab VM's static network is the human's literal values, everywhere it appears."""
     # Iterate over the header fields and the pinned values they must start with
     for field, key in (("IP", "ip"), ("GATEWAY", "gateway"), ("SUBNET MASK", "netmask"),
-                       ("NAMESERVER", "nameserver")):
+                       ("NAMESERVER", "nameserver"), ("Hostname", "hostname")):
         value = (header_field(lines, field) or "").split(" ")[0]
         # Determine if the header field differs from the pin
         if value != pins[key]:
@@ -1136,11 +1451,13 @@ def check_lab_network(handler, lines, pins, failures):
     if len(networks) != 1:
         failures.append("lab: %d network lines, expected 1" % len(networks))
     expected = {"bootproto": "static", "ip": pins["ip"], "netmask": pins["netmask"],
-                "gateway": pins["gateway"], "nameserver": pins["nameserver"]}
+                "gateway": pins["gateway"], "nameserver": pins["nameserver"],
+                "hostname": pins["hostname"]}
     # Iterate over the network lines; each must be the pinned static network
     for network in networks:
         actual = {"bootproto": network.bootProto, "ip": network.ip, "netmask": network.netmask,
-                  "gateway": network.gateway, "nameserver": network.nameserver}
+                  "gateway": network.gateway, "nameserver": network.nameserver,
+                  "hostname": network.hostname}
         # Iterate over the options; report each that differs
         for key, value in expected.items():
             if actual[key] != value:
@@ -1584,6 +1901,7 @@ def cmd_lint(version, path):
                                 "can't read it" % (describe(script), script.interp))
         check_ssh(handler, scripts, failures)
         check_updates(handler, scripts, failures)
+        check_lab_tooling(handler, scripts, failures)
 
     # Print each failure, one per line
     for failure in failures:

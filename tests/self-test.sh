@@ -10,14 +10,34 @@
 # example because the kickstart changed) stops the self-test with exit 2, so
 # a case can't pass by testing an unbroken file.
 #
-# Cases: a green baseline of the real kickstarts; a missing tool (exit 2);
-# an empty folder; a lint or extract step that fails (x03, x04); one broken
-# copy per check, including the holes found in Contesta's audits (h01-h10,
-# t01-t35); the lab VM's pinned network, disk, SSH and update settings,
-# where a consistent change everywhere must still fail, and renamed copies
-# of the lab file (n, s and a cases); the guests' firmware (f cases: reqpart,
-# no fixed /boot/efi or biosboot); copies that must pass (p cases); and
-# the discovery cases (d01-d03).
+# Cases, by family:
+#   baseline  a green run of the real kickstarts
+#   x01-x04   a missing tool (exit 2), an empty folder, and a lint or
+#             extract step that fails
+#   m01-m22   one broken copy per main check: the header and release,
+#             ksvalidator, ShellCheck, the password expiry, HTTPS, the
+#             AppStream repo, firewall commands and duplicate lines
+#   v01-v02   a repo line for another release
+#   c01       CRLF line endings
+#   u01       an inst.ks= that differs from the header URL
+#   h01-h10   holes found in Contesta's first audit
+#   t01-t35   holes found in her later audits (password expiry and shell)
+#   n01-n15   the lab VM's pinned network, host name and disk, where a
+#             consistent change everywhere must still fail, and renamed
+#             copies of the lab file
+#   g01-g13   the lab VM's disk guard
+#   s01-s12   the lab VM's SSH drop-in
+#   a01-a20   automatic updates (a14 is a guest; the rest are the lab VM)
+#   l01-l35   the lab VM's tooling: the clock in UTC, MariaDB on localhost
+#             (in a server group, as the last value read, and when dnf
+#             installs it), ZFS's ARC cap (the last value read, at least
+#             64 MiB, not overridden on the kernel line) and loading at
+#             boot; and pinned downloads: no package from a URL, the
+#             SHA-256 check, repo_gpgcheck, no signature check turned off,
+#             and git clones only through clone_pinned
+#   f01-f05   the guests' firmware: reqpart, no fixed /boot/efi or biosboot
+#   p01-p22   copies that must pass (p02-p04 are unused)
+#   d01-d03   discovery: an upper-case extension, a symbolic link, a subfolder
 # Expected messages start with "FAIL: " or name a failure only the checks
 # print, so an "ok:" line can't satisfy them.
 #
@@ -693,7 +713,7 @@ new_case a08-lab-timer-not-enabled "$LAB"
 sub "systemctl enable dnf-automatic.timer\n" ""
 expect 1 "updates: nothing enables dnf-automatic.timer"
 new_case a09-lab-services-disabled "$LAB"
-sub 'services --enabled="chronyd,sshd"' 'services --enabled="chronyd,sshd" --disabled="dnf-automatic.timer"'
+sub 'services --enabled="chronyd,sshd,' 'services --disabled="dnf-automatic.timer" --enabled="chronyd,sshd,'
 expect 1 "updates: services --disabled turns off dnf-automatic.timer"
 new_case a10-lab-exclude-kernel "$LAB"
 sub "debuglevel = 1" "debuglevel = 1\nexclude = kernel*"
@@ -726,7 +746,7 @@ new_case a20-lab-python-post-timer "$LAB"
 sub "###############################################################################\n# POST-INSTALLATION" "%post --interpreter=/usr/bin/python3\nimport subprocess\nsubprocess.run(['systemctl', 'disable', 'dnf-automatic.timer'])\n%end\n###############################################################################\n# POST-INSTALLATION"
 expect 1 "lab: %post (line"
 new_case p17-lab-services-timer "$LAB"
-sub 'services --enabled="chronyd,sshd"' 'services --enabled="chronyd,sshd,dnf-automatic.timer"'
+sub 'services --enabled="chronyd,sshd,' 'services --enabled="chronyd,sshd,dnf-automatic.timer,'
 sub "systemctl enable dnf-automatic.timer\n" ""
 expect 0 "SUMMARY: all checks passed for 1 kickstart(s)."
 new_case p12-lab-install-timer "$LAB"
@@ -764,6 +784,180 @@ with open(path, "w", encoding="utf-8", newline="\n") as handle:
     handle.writelines(lines)
 ' "$CASE_FILE" || exit 2
 [ "$CASE_SED_LOGVOLS" -gt 0 ] || { echo "ERROR: case p19: no logvol lines to remove" >&2; exit 2; }
+expect 0
+
+# Lab tooling (lab improvements plan): the clock in UTC, MariaDB on localhost, and ZFS's ARC cap and boot loading
+new_case l01-lab-rtc-local "$LAB"
+sub "timezone Etc/GMT --utc" "timezone Etc/GMT"
+expect 1 "FAIL: rtc: the timezone command lacks --utc"
+new_case l02-lab-mariadb-no-bind "$LAB"
+sub "bind-address=127.0.0.1\n" ""
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l03-lab-mariadb-every-address "$LAB"
+sub "bind-address=127.0.0.1" "bind-address=0.0.0.0"
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l04-lab-mariadb-unquoted-heredoc "$LAB"
+sub "cat > /etc/my.cnf.d/zz-ozo-linux-lab.cnf <<'EOF'" "cat > /etc/my.cnf.d/zz-ozo-linux-lab.cnf <<EOF"
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l05-lab-zfs-no-arc-cap "$LAB"
+sub "options zfs zfs_arc_max=2147483648\n" ""
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf"
+new_case l06-lab-zfs-arc-zero "$LAB"
+sub "zfs_arc_max=2147483648" "zfs_arc_max=0"
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf"
+new_case l07-lab-zfs-not-loaded-at-boot "$LAB"
+sub "before the pools are imported\nzfs\n" "before the pools are imported\n"
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modules-load.d/*.conf"
+new_case l08-lab-zfs-from-packages "$LAB"
+sub "dnf -y install zfs\n" "dnf -y install libzfs-extra\n"
+sub "virt-install\n%end" "virt-install\nzfs\n%end"
+sub "options zfs zfs_arc_max=2147483648\n" ""
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf"
+# Lab tooling gaps from Contesta's audit (M1-M3, M5) and the pinned downloads (PaulBlart F1)
+new_case l09-lab-mariadb-bind-in-client-group "$LAB"
+sub "[mysqld]
+bind-address=127.0.0.1" "[client]
+bind-address=127.0.0.1"
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l10-lab-mariadb-from-dnf "$LAB"
+sub "mariadb-server
+" ""
+sub "dnf -y install joe screen
+" "dnf -y install joe screen mariadb-server
+"
+sub "bind-address=127.0.0.1
+" ""
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l11-lab-mariadb-later-file-every-address "$LAB"
+sub "# OpenZFS from" "cat > /etc/my.cnf.d/zzz-other.cnf <<'EOF'
+[mariadb]
+bind-address=0.0.0.0
+EOF
+
+# OpenZFS from"
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf" "(got '0.0.0.0')"
+new_case l12-lab-zfs-later-file-arc-zero "$LAB"
+sub "# Load ZFS at boot" "cat > /etc/modprobe.d/zz-other.conf <<'EOF'
+options zfs zfs_arc_max=0
+EOF
+
+# Load ZFS at boot"
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf" "(got '0';"
+new_case l13-lab-zfs-release-from-url "$LAB"
+# The $ is the kickstart's text, not this shell's
+# shellcheck disable=SC2016
+sub 'dnf -y install "$zfs_release"' "dnf -y install https://zfsonlinux.org/epel/zfs-release-3-0.el10.noarch.rpm"
+expect 1 "FAIL: pin: 'dnf -y install https://zfsonlinux.org/epel/zfs-release-3-0.el10.noarch.rpm' installs a package from a URL"
+# Pinned downloads must stay pinned (Contesta's mutants K19-K27, K30-K32) and the gaps from her rerun
+# (K16, K38, K39, K44, K49, K51, K52, K56, K57); the $ in these patterns is the kickstart's text
+# shellcheck disable=SC2016
+new_case l14-lab-no-hash-check "$LAB"
+# shellcheck disable=SC2016
+sub 'echo "c2527e7d20aaa64cd77f1f1ca86b34123de6b710ab38e8f6a00206918efbc992  $zfs_release" | sha256sum -c --quiet -\n' ""
+# shellcheck disable=SC2016
+expect 1 'FAIL: pin: '"'"'dnf -y install $zfs_release'"'"' installs $zfs_release without'
+new_case l15-lab-hash-check-or-true "$LAB"
+sub "sha256sum -c --quiet -\n" "sha256sum -c --quiet - || true\n"
+# shellcheck disable=SC2016
+expect 1 'FAIL: pin: '"'"'dnf -y install $zfs_release'"'"' installs $zfs_release without'
+new_case l16-lab-hash-check-other-file "$LAB"
+# shellcheck disable=SC2016
+sub '  $zfs_release" | sha256sum' '  /root/other.rpm" | sha256sum'
+# shellcheck disable=SC2016
+expect 1 'FAIL: pin: '"'"'dnf -y install $zfs_release'"'"' installs $zfs_release without'
+new_case l17-lab-clone-pinned-no-fail "$LAB"
+sub "        false\n" "        :\n"
+expect 1 "FAIL: pin: clone_pinned doesn't compare 'git rev-parse HEAD'"
+new_case l18-lab-clone-pinned-no-compare "$LAB"
+python3 -I -c '
+import re, sys
+path = sys.argv[1]
+with open(path, encoding="utf-8") as handle:
+    text = handle.read()
+new = re.sub(r"    # Determine if the tag points to a different commit\n    if .*?\n    fi\n", "", text, count=1, flags=re.S)
+if new == text:
+    sys.exit(1)
+with open(path, "w", encoding="utf-8", newline="\n") as handle:
+    handle.write(new)
+' "$CASE_FILE" || { echo "ERROR: case l18: the compare block wasn't found" >&2; exit 2; }
+expect 1 "FAIL: pin: clone_pinned doesn't compare 'git rev-parse HEAD'"
+new_case l19-lab-plain-git-clone "$LAB"
+sub "clone_pinned bats-file v0.4.0 13ad5e2ffcc360281432db3d43a306f7b3667d60\n" "git clone -q --depth 1 --branch v0.4.0 https://github.com/bats-core/bats-file.git /usr/local/lib/bats/bats-file\n"
+expect 1 "FAIL: pin: 'git clone -q --depth 1 --branch v0.4.0 https://github.com/bats-core/bats-file.git /usr/local/lib/bats/bats-file' clones outside clone_pinned"
+new_case l20-lab-clone-pinned-short-commit "$LAB"
+sub "clone_pinned bats-file v0.4.0 13ad5e2ffcc360281432db3d43a306f7b3667d60" "clone_pinned bats-file v0.4.0 13ad5e2"
+expect 1 "FAIL: pin: 'clone_pinned bats-file v0.4.0 13ad5e2' isn't a top-level"
+new_case l21-lab-no-repo-gpgcheck "$LAB"
+sub "dnf config-manager --save --setopt=zfs-kmod.repo_gpgcheck=1\n" ""
+expect 1 "FAIL: pin: zfs-kmod is enabled, but no top-level 'dnf config-manager --save --setopt=zfs-kmod.repo_gpgcheck=1'"
+new_case l22-lab-repo-gpgcheck-off "$LAB"
+sub "zfs-kmod.repo_gpgcheck=1" "zfs-kmod.repo_gpgcheck=0"
+expect 1 "FAIL: pin: 'dnf config-manager --save --setopt=zfs-kmod.repo_gpgcheck=0' turns a signature check off" "FAIL: pin: zfs-kmod is enabled, but no top-level"
+new_case l23-lab-gpgcheck-off "$LAB"
+sub "dnf -y install zfs\n" "dnf config-manager --save --setopt=zfs-kmod.gpgcheck=0\ndnf -y install zfs\n"
+expect 1 "FAIL: pin: 'dnf config-manager --save --setopt=zfs-kmod.gpgcheck=0' turns a signature check off"
+new_case l24-lab-nogpgcheck "$LAB"
+sub "dnf -y install zfs\n" "dnf -y --nogpgcheck install zfs\n"
+expect 1 "FAIL: pin: 'dnf -y --nogpgcheck install zfs' turns a signature check off"
+new_case l25-lab-localinstall-url "$LAB"
+# shellcheck disable=SC2016
+sub 'dnf -y install "$zfs_release"' "dnf -y localinstall https://zfsonlinux.org/epel/zfs-release-3-0.el10.noarch.rpm"
+expect 1 "FAIL: pin: 'dnf -y localinstall https://zfsonlinux.org/epel/zfs-release-3-0.el10.noarch.rpm' installs a package from a URL"
+new_case l26-lab-rpm-url "$LAB"
+# shellcheck disable=SC2016
+sub 'dnf -y install "$zfs_release"' "rpm -i https://zfsonlinux.org/epel/zfs-release-3-0.el10.noarch.rpm"
+expect 1 "FAIL: pin: 'rpm -i https://zfsonlinux.org/epel/zfs-release-3-0.el10.noarch.rpm' installs a package from a URL"
+new_case l27-lab-mariadb-other-series "$LAB"
+sub "[mysqld]\nbind-address=127.0.0.1" "[mariadb-99.9]\nbind-address=127.0.0.1"
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l28-lab-mariadb-loose-every-address "$LAB"
+sub "# OpenZFS from" "cat > /etc/my.cnf.d/zzz-other.cnf <<'EOF'\n[mysqld]\nloose-bind-address=0.0.0.0\nEOF\n\n# OpenZFS from"
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf" "(got '0.0.0.0')"
+new_case l29-lab-mariadb-conditional-write "$LAB"
+sub "cat > /etc/my.cnf.d/zz-ozo-linux-lab.cnf <<'EOF'" "if [ -e /nonexistent ]; then\ncat > /etc/my.cnf.d/zz-ozo-linux-lab.cnf <<'EOF'"
+sub "bind-address=127.0.0.1\nEOF\n" "bind-address=127.0.0.1\nEOF\nfi\n"
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l30-lab-zfs-conditional-arc-cap "$LAB"
+sub "cat > /etc/modprobe.d/zfs.conf <<'EOF'" "if [ -e /nonexistent ]; then\ncat > /etc/modprobe.d/zfs.conf <<'EOF'"
+sub "zfs_arc_max=2147483648\nEOF\n" "zfs_arc_max=2147483648\nEOF\nfi\n"
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf"
+new_case l31-lab-mariadb-with-arch "$LAB"
+sub "mariadb-server\n" ""
+sub "dnf -y install joe screen\n" "dnf -y install joe screen mariadb-server.x86_64\n"
+sub "bind-address=127.0.0.1\n" ""
+expect 1 "FAIL: mariadb: mariadb-server is installed, but no cat > /etc/my.cnf.d/*.cnf"
+new_case l32-lab-zfs-with-arch "$LAB"
+sub "dnf -y install zfs\n" "dnf -y install zfs.x86_64\n"
+sub "options zfs zfs_arc_max=2147483648\n" ""
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf"
+new_case l33-lab-zfs-dkms "$LAB"
+sub "dnf -y install zfs\n" "dnf -y install zfs-dkms\n"
+sub "options zfs zfs_arc_max=2147483648\n" ""
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf"
+new_case l34-lab-zfs-arc-below-floor "$LAB"
+sub "zfs_arc_max=2147483648" "zfs_arc_max=1"
+expect 1 "FAIL: zfs: ZFS is installed, but no cat > /etc/modprobe.d/*.conf" "(got '1';"
+new_case l35-lab-zfs-arc-on-kernel-line "$LAB"
+sub "# Rebuild the initramfs" "grubby --update-kernel=ALL --args=zfs.zfs_arc_max=0\n\n# Rebuild the initramfs"
+expect 1 "FAIL: zfs: the kernel command line sets zfs.zfs_arc_max=0"
+new_case p22-lab-mariadb-shipped-series "$LAB"
+sub "[mysqld]\nbind-address=127.0.0.1" "[mariadb-10.11]\nbind=127.0.0.1"
+expect 0
+new_case p21-lab-mariadb-bind-in-server-group "$LAB"
+sub "[mysqld]
+bind-address=127.0.0.1" "[server]
+bind_address = 127.0.0.1"
+expect 0
+# Lab host name (D19): pinned like the network; a consistent change everywhere must still fail
+new_case n14-lab-hostname-everywhere "$LAB"
+suball "ozo-lab-alma10" "ozo-lab-other"
+expect 1 "lab: the header's Hostname is 'ozo-lab-other', expected 'ozo-lab-alma10'" "lab: network --hostname is 'ozo-lab-other', expected 'ozo-lab-alma10'"
+new_case n15-lab-no-hostname "$LAB"
+sub " --hostname=ozo-lab-alma10" ""
+expect 1 "lab: network --hostname is '', expected 'ozo-lab-alma10'"
+new_case p20-lab-without-mariadb "$LAB"
+sub "mariadb-server\n" ""
+sub "bind-address=127.0.0.1\n" ""
 expect 0
 
 # Print a blank line before the summary

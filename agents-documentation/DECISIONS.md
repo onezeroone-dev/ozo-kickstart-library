@@ -170,3 +170,8 @@ _The licence-wording part is superseded by D20 (2026-12-08)._
 
 - **Decision:** `dnf install --enablerepo=zfs-kmod` isn't seen as enabling (K65), and the repo_gpgcheck rule covers only zfs-kmod, not the DKMS `zfs` repo (K66). Both are README Known limits; the README tells readers who switch to DKMS to set `zfs.repo_gpgcheck=1` themselves.
 - **Why:** neither affects the shipped file, and each checker round needed another full rerun. Consultant's call under the human's "use good judgement" (2026-12-08). Linny can close them in the next pass.
+
+## D23: The library holds lab and example kickstarts only (2026-12-09)
+
+- **Decision:** this public library holds lab and published example kickstarts only. A production server's kickstart is baked into a private installer ISO in the private repo ozo-customize-linux-isos and is never fetched from here. Branch protection on `main` isn't needed for that reason.
+- **Why:** PaulBlart's review of a production preseed in ozo-preseed-library (2026-12-09, H1): whoever can get a commit onto a public, auto-served `main` decides what runs as root during an install. The lab VMs that still fetch from here are disposable. The README already says no file here is meant for production. The human, 2026-12-09; same as ozo-preseed-library D14.

@@ -2,6 +2,11 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-09 (production moves out, D23)
+
+- Agents: the consultant.
+- Recorded D23: this library holds lab and example kickstarts only; production kickstarts go into private ISOs in ozo-customize-linux-isos (from PaulBlart's review of a production preseed in ozo-preseed-library). No code changed; no tests run.
+
 ## 2026-12-09 (merge to main)
 
 - Agents: the consultant (merge-release).

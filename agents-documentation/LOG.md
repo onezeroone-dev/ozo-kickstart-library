@@ -2,6 +2,11 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-09 (merge to main)
+
+- Agents: the consultant (merge-release).
+- Squash-merged PR #5 into `main` (6c1208b, "Record that the library holds lab and example kickstarts only"); no release, by design. `development` rebuilt from the new `main`.
+
 ## 2026-12-09 (production moves out, D23)
 
 - Agents: the consultant.

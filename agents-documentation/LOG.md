@@ -2,6 +2,18 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-09 (published examples only)
+
+- Agents: the consultant, Linny, Commela, PaulBlart, Contesta.
+- The lab kickstart and its tests moved to OZO-Lab (D24). Commela's full pass; PaulBlart: safe to merge; Linny closed L2 (password SSH opt-in), L3 (`set -e`) and a false green (a self-test that ended early passed).
+- Linny verified on nested guests: a failing `%post` stops the install, and the README's keys-only SSH steps work.
+- Contesta: green, OK to merge (119/119). Follow-ups in STATUS step 1.
+
+## 2026-12-09 (merge to main)
+
+- Agents: the consultant (merge-release).
+- Squash-merged PR #5 into `main` (6c1208b, "Record that the library holds lab and example kickstarts only"); no release, by design. `development` rebuilt from the new `main`.
+
 ## 2026-12-09 (production moves out, D23)
 
 - Agents: the consultant.

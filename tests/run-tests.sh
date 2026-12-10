@@ -18,6 +18,11 @@
 #        at any depth in between; no exit comes before it; and no later
 #        command changes passwords or ageing, touches /etc/shadow or runs
 #        code the checks can't read (DECISIONS.md D2 and D3);
+#      - a %post with more than one command keeps "set -e" on from the
+#        start, so --erroronfail sees any failure;
+#      - SSH accepts keys only, set by a drop-in read before
+#        50-redhat.conf, unless the file is opted in by name (PASSWORD_SSH);
+#        no file lets root in with a password, or anyone with an empty one;
 #      - no script sets, removes or unlocks a password (chpasswd, newusers,
 #        "passwd --stdin", "passwd -d", "passwd -u", "useradd -p",
 #        "usermod -p", "usermod -U");
@@ -31,37 +36,17 @@
 #        the header matches it;
 #      - no script sets dnf-automatic's reboot to when-changed or
 #        when-needed;
-#      - a guest (any file that isn't a lab file) with its own partitions
-#        has "reqpart" and no fixed /boot/efi, efi or biosboot partition,
-#        so it installs on BIOS and UEFI guests alike;
-#      - for lab files only (a file name or header URL starting with
-#        ozo-linux-lab-, or a first header line naming the OZO Linux Lab):
-#        the human's values pinned by file name in LAB_PINS (a lab file with
-#        no entry fails); for ozo-linux-lab-almalinux-10-vm.cfg, the static
-#        network 172.16.1.3/24, gateway 172.16.1.1 and DNS 1.1.1.1 in the
-#        header, the network line and the header's GRUB lines; the host name
-#        ozo-lab-alma10 in the header and the network line; the OS on sda
-#        only; a header "OS disk : /dev/sda, at least N GiB" no smaller than
-#        the partition layout, and a %pre --erroronfail disk guard that, run
-#        under sh against a fake /sys (as nobody, with a minimal PATH, no
-#        network where unshare works, and a time limit), exits non-zero for
-#        a missing sda, a 10 GiB sda and one a sector under N GiB, and 0 for
-#        N GiB, running no command by path and hiding no "not found"; every
-#        script section bash or sh, so the SSH and update checks can read
-#        it; an sshd drop-in, read before 50-redhat.conf, with
-#        PermitRootLogin prohibit-password, PasswordAuthentication no and
-#        KbdInteractiveAuthentication no, and nothing else changing the SSH
-#        configuration; and dnf-automatic installed, enabled with
-#        dnf-automatic.timer, and configured with apply_updates = yes,
-#        upgrade_type = default and reboot = never, and nothing else
-#        changing it; the hardware clock in UTC; and, when they're
-#        installed, MariaDB bound to localhost and ZFS with its ARC capped
-#        and its module loaded at boot.
+#      - a file with its own partitions has "reqpart" and no fixed
+#        /boot/efi, efi or biosboot partition, so it installs on BIOS and
+#        UEFI guests alike;
+#      - the file isn't an OZO Linux Lab file (a file name or header URL
+#        starting with ozo-linux-lab-, or a first header line naming the OZO
+#        Linux Lab); those live in the OZO-Lab repository.
 # Kickstarts are found by name, *.cfg in any case, including symbolic links.
 # When it tests the repo (no folder given), it then runs tests/self-test.sh,
 # which checks that the suite catches broken copies of the kickstarts.
 # It prints a summary and exits 0 if everything passes, 1 if anything fails
-# (including the self-test) or no *.cfg file is found, and 2 if a required
+# (including the self-test, or a self-test that ends early) or no *.cfg file is found, and 2 if a required
 # tool is missing.
 #
 # Requirements (EL10): pykickstart (dnf install pykickstart) and ShellCheck
@@ -77,6 +62,8 @@
 # without the self-test:
 #   sh tests/run-tests.sh /path/to/kickstarts
 
+# main function; holds the whole script, so the shell reads all of it before it runs any, and a change to the file during a run can't cut the run short. Its body isn't indented, because some of its strings span lines
+main() {
 # Treat unset variables as errors
 set -u
 
@@ -188,10 +175,16 @@ done < "$FILES"
 if [ $# -eq 0 ]; then
     # Repo is being tested; print a blank line and run the self-test too
     echo
-    # Determine if the self-test fails
-    if ! sh "$TESTS_DIR/self-test.sh"; then
+    # Run the self-test and keep a copy of its output; its exit code goes to a file, because the pipe hides it
+    { sh "$TESTS_DIR/self-test.sh" 2>&1; echo "$?" > "$WORK_DIR/self-test.code"; } | tee "$WORK_DIR/self-test.log"
+    # Determine if the self-test failed
+    if [ "$(cat "$WORK_DIR/self-test.code")" != "0" ]; then
         # Self-test failed; record it
         echo "FAIL tests/self-test.sh: the suite doesn't catch everything it should; see its output above" >> "$FAILURES"
+    # ElseIf determine if it ended without saying that every case passed
+    elif ! grep -q '^SELF-TEST: all [1-9][0-9]* case(s) passed[.]$' "$WORK_DIR/self-test.log"; then
+        # Self-test ended early; record it
+        echo "FAIL tests/self-test.sh: it exited 0 without saying that all its cases passed, so it ended early" >> "$FAILURES"
     fi
 fi
 
@@ -207,3 +200,8 @@ fi
 # All checks passed; print the summary and exit 0
 echo "SUMMARY: all checks passed for $COUNT kickstart(s)."
 exit 0
+}
+
+# Run main, and exit on the same line, so nothing after it is ever read (ShellCheck: main always exits, so the exit is only a safeguard)
+# shellcheck disable=SC2317
+{ main "$@"; exit; }

@@ -38,7 +38,7 @@ Related repos: `ozo-virt-install` (creates guests from these kickstarts),
 
 ## Project handoff rules
 
-- **`main` is live.** It's cloned to a public web server on a short interval, so a merge to `main` publishes within minutes. Treat merging as publishing, and don't rename or remove a kickstart without checking for blog posts on onezeroone.dev that link to it.
+- **`main` is live.** It's cloned to a public web server every 5 minutes (the human, 2026-12-09), so a merge to `main` publishes within minutes. Treat merging as publishing, and don't rename or remove a kickstart without checking for blog posts on onezeroone.dev that link to it.
 - **Keep parity with ozo-preseed-library.** When a policy, test rule, README section or licence detail changes here, check whether the preseed library needs the same change (and the other way round). Real EL-versus-Debian differences are fine; accidental ones aren't.
 - **No lab files.** The suite fails a lab kickstart here (D24); they live in `OZO-Lab`. A file that allows password SSH needs an entry in `PASSWORD_SSH` in `tests/kscheck.py`.
 

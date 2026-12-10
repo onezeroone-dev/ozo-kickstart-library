@@ -41,7 +41,7 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 ## Architecture and key facts
 
 - The repo is public: an anonymous HTTPS request to its GitHub page returned 200 on 2026-12-04. **Verified**.
-- **`main` is live.** The repo is cloned to a live web server on a short interval, so changes merged and pushed to `main` are publicly served within a few minutes, at `https://repositories.onezeroone.dev/ks/<file>`. **Verified**: stated by the human, 2026-12-04.
+- **`main` is live.** The repo is cloned to a live web server every 5 minutes (the human, 2026-12-09), so changes merged and pushed to `main` are publicly served within a few minutes, at `https://repositories.onezeroone.dev/ks/<file>`. **Verified**: stated by the human, 2026-12-04.
 - Server behaviour: an existing file returns 200 `text/plain`. A wrong file name inside `/ks/` returns 404. Any other wrong path is redirected (302) to `https://onezeroone.dev/`. `/ks/` itself serves the repo's `index.html`, so `tests/` is publicly readable too. A typo in `inst.ks=` can therefore make Anaconda parse HTML and report a confusing parse error. **Verified** by curl, 2026-12-04; Anaconda's reaction **Inferred**.
 - Some kickstarts are examples referenced in blog posts on onezeroone.dev; others are for lab setups with no private or sensitive data. Renaming or removing a file can break a blog link. **Verified**: stated by the human, 2026-12-04.
 - Licence GPL-2.0-only (wording since D20), the same text as every other OZO repo (LICENSE copied from ozo-virt-install on 2026-12-04, replacing a GPL-3.0 LICENSE added by mistake; D8). The warranty sections are 11 and 12. **Verified**: LICENSE.

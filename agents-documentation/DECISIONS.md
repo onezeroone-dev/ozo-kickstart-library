@@ -175,3 +175,11 @@ _The licence-wording part is superseded by D20 (2026-12-08)._
 
 - **Decision:** this public library holds lab and published example kickstarts only. A production server's kickstart is baked into a private installer ISO in the private repo ozo-customize-linux-isos and is never fetched from here. Branch protection on `main` isn't needed for that reason.
 - **Why:** PaulBlart's review of a production preseed in ozo-preseed-library (2026-12-09, H1): whoever can get a commit onto a public, auto-served `main` decides what runs as root during an install. The lab VMs that still fetch from here are disposable. The README already says no file here is meant for production. The human, 2026-12-09; same as ozo-preseed-library D14.
+
+## D24: Published examples only; the lab kickstart moves to OZO-Lab (2026-12-09)
+
+- **Decision (the human):** this library holds published examples only. The lab kickstart moved to OZO-Lab (`Builds/AlmaLinux`), to be baked into a customized ISO by OZO-Lab-Customize-ISOs; the web server has no part in the lab any more. Supersedes the lab part of D23, and D5, D13, D14, D16, D18, D19, D21 and D22 now concern OZO-Lab.
+- **Why:** everything the lab needs sits in one repo, and the library is simpler for strangers.
+- **Also accepted (the human, 2026-12-09):** the example guests allow SSH with the published password `password` until the first login, given clear warnings (PaulBlart M2: whoever logs in first takes the guest over). "The intent is they will be a starting point for someone to write their own [more secure] preseed." `SECURITY.md` says the published password alone isn't a vulnerability. This closes D9's question.
+- **Also:** `kscheck.py` requires password SSH to be opted in by file name (`PASSWORD_SSH`), and `set -e` in any `%post` with several commands (PaulBlart L2, L3).
+- **Revisit if:** an example needs a lab to test it.

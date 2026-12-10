@@ -2,6 +2,13 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-09 (published examples only)
+
+- Agents: the consultant, Linny, Commela, PaulBlart, Contesta.
+- The lab kickstart and its tests moved to OZO-Lab (D24). Commela's full pass; PaulBlart: safe to merge; Linny closed L2 (password SSH opt-in), L3 (`set -e`) and a false green (a self-test that ended early passed).
+- Linny verified on nested guests: a failing `%post` stops the install, and the README's keys-only SSH steps work.
+- Contesta: green, OK to merge (119/119). Follow-ups in STATUS step 1.
+
 ## 2026-12-09 (merge to main)
 
 - Agents: the consultant (merge-release).

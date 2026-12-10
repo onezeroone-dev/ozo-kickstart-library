@@ -1,5 +1,10 @@
 # Knowledge
 
+**Since 2026-12-09 (D24) this library holds published examples only.** The lab
+kickstart, its tests and its knowledge are in OZO-Lab (`Builds/AlmaLinux`,
+`Tests/Linux/AlmaLinux`, `agents-documentation/KNOWLEDGE-ALMALINUX.md`).
+Entries below about the lab file are history.
+
 Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 (reasoned, not tested) · **Hypothesis** (to be tested)
 
@@ -77,6 +82,36 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 
 - The lab VM's OS disk (LUN 0) is always `sda` in the installer, and `reboot --eject` ejects the Hyper-V ISO. **Hypothesis**: check at the first install.
 - Anaconda's error dialog for a failed `%pre --erroronfail` shows the guard's `ozo-disk-guard:` message. **Hypothesis** (the header comments state it as fact; soften them if the install shows otherwise).
+
+## Contesta's mutants (2026-12-09; harness in the scratchpad, not kept)
+
+Official run: `pwsh tests/run-tests.ps1` exit 0, self-test **119/119**, 2
+kickstarts. Verdict: green, OK to merge, no blockers. Each mutant ran in a
+copy. The 2026-12-08 list below is about the lab file, now in OZO-Lab.
+
+- **KC, the AlmaLinux 10 guest (G10). Killed:** 1 drop `set -e`; 2 `true ||
+  set -e`; 6 root unlocked with a password; 12 `%pre` writes an sshd drop-in;
+  14 `cd /etc/ssh` + sed; 17 fstype efi; 18 printf drop-in; 19 late
+  PermitEmptyPasswords drop-in; 20 G9 second command without `set -e`; 21
+  `chage || :`; 23 `set -e` second; 24 function with `set +e`. **Survived:** 3
+  `set -e | cat`; 4 `dnf || true`; 5 second `%post` without erroronfail; 7
+  rootpw line gone; 8 not in wheel; 9 sshd off; 10 SELinux off; 11 firewall
+  off; 13 NOPASSWD; 15 clearpart all drives; 16 no ignoredisk; 22 sudo package
+  gone; 25 `chage -M -1` before (harmless).
+- **KK, kscheck.py. Killed:** 1/2 opt-in for all/none; 3 opt-in skips
+  drop-ins; 4 allow-ssh; 5 non-shell section; 6 empty passwords; 7 errexit not
+  called; 8 ignores `set +e`; 10 any order; 11 first `%post` only; 12
+  threshold 3; 13 reqpart; 14 efi; 15 biosboot; 16 autopart fails; 18 lab URL;
+  19 lab first line; 20 lab rule off; 29 PermitRootLogin always required; 33
+  G9 not opted in. **Survived:** 9 errexit at any depth; 17 lab file name; 21
+  alias; 22 last wins; 23 sort; 24 append/unquoted; 25 Include; 26 chmod any
+  file; 27 kbd; 28 when-needed; 30 without-password refused; 31 header URL; 32
+  chmod exemption removed.
+- **KR, the runner. Killed:** 1 no early-end check (x05); 2 exit code ignored
+  (x06); 3 self-test exits early; 4 no `main` call; 9 truncated. **Survived:**
+  5 ssh cases deleted; 6 jumps to summary; 7 run-tests.sh last line lost; 8
+  `expect` always passes; 10 one `expect` deleted; 11 FAILED zeroed; 12
+  run-tests.sh empty.
 
 ## Contesta's mutants (2026-12-08; harness in the scratchpad, not kept)
 

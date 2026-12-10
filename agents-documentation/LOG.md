@@ -2,6 +2,11 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-09 (merge to main, published examples only)
+
+- Agents: the consultant (merge-release).
+- Squash-merged PR #6 into `main` (6b7f1c8, "Hold published examples only; check SSH and %post safety"); no release, by the human's choice. `development` rebuilt from the new `main`.
+
 ## 2026-12-09 (published examples only)
 
 - Agents: the consultant, Linny, Commela, PaulBlart, Contesta.
